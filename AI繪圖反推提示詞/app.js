@@ -5,12 +5,22 @@
 (() => {
   const DATA = window.PROMPT_LENS_DATA;
   const ANALYZER = window.PromptLensAnalyzer;
+  const SECURITY = window.PromptLensSecurity;
 
   const STORAGE_KEYS = {
     API: "promptlens_api_config_v1",
     HISTORY: "promptlens_history_v1",
     THEME: "promptlens_theme_v1"
   };
+
+  // 執行期安全狀態（僅存於記憶體，鎖定或關閉分頁即刻銷毀）
+  let activePasscode = null;
+  let isUnlocked = false;
+  let appInitialized = false;
+  let idleTimer = null;
+  let pendingHashVault = null;
+  let pendingLegacyHashKey = null;
+  const IDLE_LOCK_MS = 30 * 60 * 1000; // 閒置 30 分鐘自動鎖定
 
   const QUICK_MODELS = {
     gemini: ["models/gemini-3.8-flash", "models/gemini-flash-latest", "models/gemini-pro-latest"],
@@ -89,7 +99,7 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         const merged = { ...defaults, ...parsed };
-        // 自動將已停用或舊版預設模型（如 gemini-2.5-flash / 2.0-flash）平滑升級為 models/gemini-3.8-flash，完整保留 apiKey
+        // 自動將已停用或舊版預設模型平滑升級為 models/gemini-3.8-flash
         const isDeprecatedOrLegacy =
           !merged.model ||
           /^(?:models\/)?gemini-2\.5-flash$/i.test(merged.model) ||
@@ -97,53 +107,145 @@
         if (merged.provider === "gemini" && isDeprecatedOrLegacy) {
           merged.model = "models/gemini-3.8-flash";
           merged.modelSchemaVersion = "3.8-auto";
-          try {
-            localStorage.setItem(STORAGE_KEYS.API, JSON.stringify(merged));
-          } catch (_) {}
         }
+        // 未解鎖前一律不直接暴露明文 apiKey（解鎖後會由加密保險箱載入或自動遷移加密）
+        merged.apiKey = "";
         return merged;
       }
     } catch (_) {}
     return defaults;
   }
 
-  // 從個人專屬書籤連結（#gk=...）安全載入金鑰（Fragment 僅在瀏覽器本機解析，不傳送給伺服器）
-  function importKeyFromUrlHash() {
+  // 啟動時先擷取網址列中的加密書籤（#vault=...）並立刻清除網址列，待本人密碼驗證通過後才解密
+  function captureUrlHashPayload() {
     const hash = window.location.hash || "";
-    if (!hash || hash.length < 4) return false;
+    if (!hash || hash.length < 4) return;
     const params = new URLSearchParams(hash.slice(1));
-    const encodedKey = params.get("gk");
-    const rawKey = params.get("gemini_key");
-    let key = "";
-    if (encodedKey) {
+    const vaultB64 = params.get("vault");
+    if (vaultB64) {
       try {
-        key = atob(decodeURIComponent(encodedKey)).trim();
-      } catch (_) {}
-    } else if (rawKey) {
-      key = rawKey.trim();
+        pendingHashVault = decodeURIComponent(atob(decodeURIComponent(vaultB64)));
+        $("gateVaultNotice").classList.remove("hidden");
+      } catch (_) {
+        try {
+          pendingHashVault = atob(vaultB64);
+          $("gateVaultNotice").classList.remove("hidden");
+        } catch (__) {}
+      }
+    } else if (params.get("gk") || params.get("gemini_key")) {
+      // 向下相容舊書籤：一樣必須通過本人密碼驗證後才允許載入並立刻轉為加密保險箱
+      const encodedKey = params.get("gk");
+      let key = "";
+      if (encodedKey) {
+        try {
+          key = atob(decodeURIComponent(encodedKey)).trim();
+        } catch (_) {}
+      } else {
+        key = (params.get("gemini_key") || "").trim();
+      }
+      if (key) {
+        pendingLegacyHashKey = {
+          apiKey: key,
+          provider: params.get("p") || "gemini",
+          model: params.get("m") || "models/gemini-3.8-flash"
+        };
+        $("gateVaultNotice").classList.remove("hidden");
+      }
     }
-    if (!key) return false;
 
-    const provider = params.get("p") || "gemini";
-    const model = params.get("m") || (provider === "gemini" ? "models/gemini-3.8-flash" : "gpt-4o");
-    state.apiConfig.provider = provider;
-    state.apiConfig.model = model;
-    state.apiConfig.apiKey = key;
-    state.apiConfig.autoFallback = true;
-    state.apiConfig.modelSchemaVersion = "3.8";
-    saveApiConfig();
-
-    // 立即清除網址列上的金鑰片段，避免外露或留在螢幕上
     try {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
     } catch (_) {}
-    return true;
   }
 
-  function saveApiConfig() {
+  async function saveApiConfig() {
     try {
-      localStorage.setItem(STORAGE_KEYS.API, JSON.stringify(state.apiConfig));
+      // 非敏感設定存入一般設定（永遠不寫入明文 apiKey）
+      const publicPrefs = { ...state.apiConfig, apiKey: "" };
+      localStorage.setItem(STORAGE_KEYS.API, JSON.stringify(publicPrefs));
+
+      // 敏感金鑰資料以本人密碼加密存入 AES-256-GCM 保險箱
+      if (activePasscode && SECURITY) {
+        if (state.apiConfig.apiKey) {
+          const encrypted = await SECURITY.encryptSecretPayload(
+            {
+              apiKey: state.apiConfig.apiKey,
+              provider: state.apiConfig.provider,
+              model: state.apiConfig.model,
+              baseUrl: state.apiConfig.baseUrl
+            },
+            activePasscode
+          );
+          localStorage.setItem(SECURITY.STORAGE_KEYS.VAULT, encrypted);
+        } else {
+          localStorage.removeItem(SECURITY.STORAGE_KEYS.VAULT);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to save encrypted vault:", err);
+    }
+  }
+
+  async function unlockVaultAndMigrate(passphrase) {
+    let loadedFromBookmark = false;
+
+    // 1. 讀取並解密既有本機保險箱
+    try {
+      const vaultStr = localStorage.getItem(SECURITY.STORAGE_KEYS.VAULT);
+      if (vaultStr) {
+        const secret = await SECURITY.decryptSecretPayload(vaultStr, passphrase);
+        if (secret && typeof secret === "object") {
+          state.apiConfig.apiKey = secret.apiKey || "";
+          if (secret.provider) state.apiConfig.provider = secret.provider;
+          if (secret.model && !/^(?:models\/)?gemini-2\.5-flash$/i.test(secret.model)) {
+            state.apiConfig.model = secret.model;
+          }
+          if (secret.baseUrl) state.apiConfig.baseUrl = secret.baseUrl;
+        }
+      }
+    } catch (err) {
+      console.warn("Vault decrypt notice:", err.message);
+    }
+
+    // 2. 若舊版 localStorage 殘留明文 apiKey，立即自動遷移為 AES-256 加密保險箱並清除明文
+    try {
+      const legacyRaw = localStorage.getItem(STORAGE_KEYS.API);
+      if (legacyRaw) {
+        const legacy = JSON.parse(legacyRaw);
+        if (legacy && legacy.apiKey) {
+          if (!state.apiConfig.apiKey) state.apiConfig.apiKey = legacy.apiKey;
+          await saveApiConfig();
+        }
+      }
     } catch (_) {}
+
+    // 3. 若本次是透過加密專屬書籤（#vault=...）開啟，使用本人密碼解密載入
+    if (pendingHashVault) {
+      try {
+        const secret = await SECURITY.decryptSecretPayload(pendingHashVault, passphrase);
+        if (secret && secret.apiKey) {
+          state.apiConfig.apiKey = secret.apiKey;
+          if (secret.provider) state.apiConfig.provider = secret.provider;
+          if (secret.model) state.apiConfig.model = secret.model;
+          if (secret.baseUrl) state.apiConfig.baseUrl = secret.baseUrl;
+          await saveApiConfig();
+          loadedFromBookmark = true;
+        }
+      } catch (_) {
+        showToast("加密書籤密碼與目前密碼不符，無法解密書籤金鑰", "error");
+      } finally {
+        pendingHashVault = null;
+      }
+    } else if (pendingLegacyHashKey) {
+      state.apiConfig.apiKey = pendingLegacyHashKey.apiKey;
+      state.apiConfig.provider = pendingLegacyHashKey.provider;
+      state.apiConfig.model = pendingLegacyHashKey.model;
+      await saveApiConfig();
+      pendingLegacyHashKey = null;
+      loadedFromBookmark = true;
+    }
+
+    return loadedFromBookmark;
   }
 
   function loadHistory() {
@@ -1378,26 +1480,38 @@
       }
     });
 
-    $("btnCopyPersonalLink").addEventListener("click", () => {
+    $("btnCopyPersonalLink").addEventListener("click", async () => {
       const key = $("apiKey").value.trim();
       if (!key) {
-        showToast("請先貼上您的 API Key，再產生專屬免輸入書籤連結", "error");
+        showToast("請先貼上您的 API Key，再產生加密專屬書籤連結", "error");
         $("apiKey").focus();
         return;
       }
-      const provider = $("apiProvider").value;
-      const model = $("apiModel").value.trim() || "models/gemini-3.8-flash";
-      const baseUrl = window.location.origin === "null" ? window.location.href.split("#")[0] : window.location.origin + window.location.pathname;
-      const params = new URLSearchParams({
-        gk: btoa(key),
-        p: provider,
-        m: model
-      });
-      const personalUrl = `${baseUrl}#${params.toString()}`;
-      copyText(personalUrl, "已複製個人專屬書籤連結！請僅存於自己書籤，勿公開分享");
+      if (!activePasscode || !SECURITY) {
+        showToast("請先解鎖本人保險箱後再產生加密書籤", "error");
+        return;
+      }
+      try {
+        const provider = $("apiProvider").value;
+        const model = $("apiModel").value.trim() || "models/gemini-3.8-flash";
+        const baseUrl = $("apiBaseUrl").value.trim();
+        const envelope = await SECURITY.encryptSecretPayload(
+          { apiKey: key, provider, model, baseUrl },
+          activePasscode
+        );
+        const originBase =
+          window.location.origin === "null"
+            ? window.location.href.split("#")[0]
+            : window.location.origin + window.location.pathname;
+        const vaultParam = encodeURIComponent(btoa(encodeURIComponent(envelope)));
+        const personalUrl = `${originBase}#vault=${vaultParam}`;
+        copyText(personalUrl, "已複製 AES-256 加密專屬書籤！需搭配您的本人密碼才能解密");
+      } catch (err) {
+        showToast(`產生加密書籤失敗：${err.message}`, "error");
+      }
     });
 
-    $("btnSaveApiSettings").addEventListener("click", () => {
+    $("btnSaveApiSettings").addEventListener("click", async () => {
       state.apiConfig = {
         ...state.apiConfig,
         provider: $("apiProvider").value,
@@ -1407,18 +1521,85 @@
         autoFallback: $("apiAutoFallback").checked,
         modelSchemaVersion: "3.8-auto"
       };
-      saveApiConfig();
+      await saveApiConfig();
       updateApiStatusIndicator();
       closeModal("apiModal");
-      showToast(`已啟用 ${state.apiConfig.model}，金鑰安全儲存於本機瀏覽器`, "success");
+      showToast(`已啟用 ${state.apiConfig.model}，金鑰已透過 AES-256 加密存入本機保險箱`, "success");
     });
 
-    $("btnClearApiKey").addEventListener("click", () => {
+    $("btnClearApiKey").addEventListener("click", async () => {
       state.apiConfig.apiKey = "";
       $("apiKey").value = "";
-      saveApiConfig();
+      await saveApiConfig();
       updateApiStatusIndicator();
-      showToast("已清除本機 API Key", "info");
+      showToast("已清除本機加密金鑰保險箱", "info");
+    });
+
+    // 安全中心與立即鎖定
+    $("btnSecurityCenter").addEventListener("click", () => {
+      $("secCurrentPass").value = "";
+      $("secNewPass").value = "";
+      $("secConfirmPass").value = "";
+      $("newVerifierBox").classList.add("hidden");
+      const modeDesc = SECURITY.hasWebCrypto() ? "AES-256-GCM（Web Crypto）" : "HMAC-SHA256 認證加密（本機模式）";
+      const keyState = state.apiConfig.apiKey ? "已加密儲存於保險箱" : "尚未存放 API Key";
+      $("vaultStatusText").textContent = `採用 ${modeDesc} · 金鑰狀態：${keyState} · 閒置 30 分鐘自動鎖定`;
+      openModal("securityModal");
+    });
+
+    $("btnChangePasscode").addEventListener("click", async () => {
+      const cur = $("secCurrentPass").value;
+      const next = $("secNewPass").value;
+      const confirm = $("secConfirmPass").value;
+      if (!cur || !next) {
+        showToast("請填寫目前密碼與新密碼", "error");
+        return;
+      }
+      if (next.length < 6) {
+        showToast("新密碼長度至少需 6 個字元", "error");
+        return;
+      }
+      if (next !== confirm) {
+        showToast("兩次輸入的新密碼不一致", "error");
+        return;
+      }
+
+      const btn = $("btnChangePasscode");
+      btn.disabled = true;
+      btn.textContent = "正在重新加密保險箱…";
+      try {
+        const ok = await SECURITY.verifyPasscode(cur);
+        if (!ok) {
+          showToast("目前通行密碼不正確", "error");
+          return;
+        }
+        const newVerifier = await SECURITY.createVerifierForPasscode(next);
+        SECURITY.saveLocalVerifier(newVerifier);
+        activePasscode = next;
+        await saveApiConfig();
+
+        $("newVerifierCode").value = JSON.stringify(newVerifier, null, 2);
+        $("newVerifierBox").classList.remove("hidden");
+        $("secCurrentPass").value = "";
+        $("secNewPass").value = "";
+        $("secConfirmPass").value = "";
+        showToast("已變更本人密碼並重新加密金鑰保險箱！", "success");
+      } catch (err) {
+        showToast(`變更密碼失敗：${err.message}`, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔑 變更通行密碼並重新加密金鑰保險箱";
+      }
+    });
+
+    $("btnCopyVerifier").addEventListener("click", () => {
+      copyText($("newVerifierCode").value, "已複製新的驗證雜湊設定碼");
+    });
+
+    $("btnLockNow").addEventListener("click", () => lockApplication("已手動鎖定工作室並清除記憶體金鑰"));
+    $("btnLockFromModal").addEventListener("click", () => {
+      closeModal("securityModal");
+      lockApplication("已手動鎖定工作室並清除記憶體金鑰");
     });
 
     $("btnPresets").addEventListener("click", () => {
@@ -1490,20 +1671,128 @@
   }
 
   // ============================================================
-  // 啟動初始化
+  // 本人存取閘門控制、閒置自動鎖定與啟動初始化
   // ============================================================
+  function resetIdleTimer() {
+    if (!isUnlocked) return;
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      lockApplication("閒置超過 30 分鐘，已自動鎖定並保護您的 API 金鑰");
+    }, IDLE_LOCK_MS);
+  }
+
+  function bindIdleWatchdog() {
+    ["click", "keydown", "paste", "drop", "pointerdown"].forEach((evt) => {
+      window.addEventListener(evt, resetIdleTimer, { passive: true });
+    });
+  }
+
+  function lockApplication(reasonMsg = "") {
+    isUnlocked = false;
+    activePasscode = null;
+    state.apiConfig.apiKey = "";
+    if (idleTimer) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+    document.querySelectorAll(".modal-backdrop").forEach((m) => m.classList.add("hidden"));
+    $("appShell").classList.add("hidden");
+    $("accessGate").classList.remove("hidden");
+    $("gatePasscode").value = "";
+    $("gatePasscode").type = "password";
+    $("btnToggleGatePass").textContent = "顯示";
+    $("gateError").classList.add("hidden");
+    $("gatePasscode").focus();
+    if (reasonMsg) showToast(reasonMsg, "info");
+  }
+
+  function showGateError(msg) {
+    const errBox = $("gateError");
+    errBox.textContent = msg;
+    errBox.classList.remove("hidden");
+  }
+
+  function bindAccessGate() {
+    $("btnToggleGatePass").addEventListener("click", () => {
+      const inp = $("gatePasscode");
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      $("btnToggleGatePass").textContent = show ? "隱藏" : "顯示";
+    });
+
+    $("gateForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const remaining = SECURITY.getLockoutRemainingMs();
+      if (remaining > 0) {
+        const sec = Math.ceil(remaining / 1000);
+        showGateError(`錯誤次數過多，已暫時拒絕存取，請於 ${sec} 秒後再試。`);
+        return;
+      }
+
+      const pass = $("gatePasscode").value;
+      if (!pass) {
+        showGateError("請輸入本人通行密碼。");
+        return;
+      }
+
+      const btn = $("btnUnlockGate");
+      btn.disabled = true;
+      btn.textContent = "正在驗證身分與解密保險箱…";
+      $("gateError").classList.add("hidden");
+
+      try {
+        const valid = await SECURITY.verifyPasscode(pass);
+        if (!valid) {
+          const { fails, waitSec } = SECURITY.recordFailedAttempt();
+          const cooldownMsg = waitSec ? ` 已啟動安全冷卻 ${waitSec} 秒。` : "";
+          showGateError(`拒絕訪問：通行密碼錯誤（累計 ${fails} 次），本系統僅限擁有者本人使用。${cooldownMsg}`);
+          $("gatePasscode").select();
+          return;
+        }
+
+        SECURITY.clearFailedAttempts();
+        activePasscode = pass;
+        isUnlocked = true;
+
+        const loadedFromBookmark = await unlockVaultAndMigrate(pass);
+
+        $("accessGate").classList.add("hidden");
+        $("appShell").classList.remove("hidden");
+        $("gatePasscode").value = "";
+
+        if (!appInitialized) {
+          bindEvents();
+          bindIdleWatchdog();
+          applyStructuredResult(DATA.SAMPLE_PRESETS[0]);
+          appInitialized = true;
+        }
+
+        updateApiStatusIndicator();
+        updateHistoryBadge();
+        resetIdleTimer();
+
+        if (loadedFromBookmark) {
+          showToast(`驗證通過！已自動解密專屬書籤並啟用 ${state.apiConfig.model}`, "success");
+        } else if (state.apiConfig.apiKey) {
+          showToast(`驗證通過！已從加密保險箱載入您的 API 金鑰`, "success");
+        } else {
+          showToast("身分驗證通過，歡迎回來！", "success");
+        }
+      } catch (err) {
+        showGateError(`驗證過程發生錯誤：${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔓 驗證並解鎖工作室";
+      }
+    });
+  }
+
   function init() {
     initTheme();
-    const importedFromHash = importKeyFromUrlHash();
-    updateApiStatusIndicator();
-    updateHistoryBadge();
-    bindEvents();
-
-    // 首次進入載入需求中的「雨夜東京霓虹街頭」經典範例，立即展示五大面向與權重公式效果
-    applyStructuredResult(DATA.SAMPLE_PRESETS[0]);
-    if (importedFromHash) {
-      showToast(`已從專屬書籤自動載入 ${state.apiConfig.model} API Key，網址列已自動隱藏金鑰`, "success");
-    }
+    captureUrlHashPayload();
+    bindAccessGate();
+    // 頁面初始保持鎖定狀態，焦點停在密碼欄位
+    $("gatePasscode").focus();
   }
 
   document.addEventListener("DOMContentLoaded", init);
