@@ -17,9 +17,9 @@
    - 一鍵切換 **通用（Flux / Imagen / DALL·E）**、**Midjourney v6+（自動帶入 `--ar` / `--v` / `--s` / `--no`）**、**Stable Diffusion / ComfyUI（`(text:weight)` 語法）**
    - 五色視覺高亮對應英文 Prompt 與繁體中文語意拆解
 
-3. **預設整合 Google Gemini 2.5 Pro（支援自動備援與無 Key 工作流）**
-   - **預設 AI Pro 引擎**：預設使用 `gemini-2.5-pro`，並支援一鍵測試連線、Pro 滿載（429/503）時自動備援切換 `gemini-2.5-flash`，以及「上傳／貼上圖片後自動 AI 反推」
-   - **安全免重複輸入**：API Key 僅儲存在瀏覽器本機 `localStorage`（絕不寫進公開 GitHub），並可一鍵產生「個人專屬免輸入書籤連結（`#gk=...`）」方便跨裝置秒速載入並自動隱藏網址列金鑰
+3. **預設整合 Google Gemini 3.8 Flash（`models/gemini-3.8-flash`）與自動備援**
+   - **最新 Gemini 3.8 Flash 引擎**：預設採用 `models/gemini-3.8-flash`，自動依據「精簡／均衡／極致」反推精細度對應最新 `thinkingConfig.thinkingLevel`（`LOW` / `MEDIUM` / `HIGH`），並移除舊版棄用的 `temperature` 參數；若遇到限流或滿載（429/503/404）會自動備援切換 `models/gemini-2.5-flash`
+   - **安全免重複輸入**：API Key 僅儲存在瀏覽器本機 `localStorage`（絕不寫進公開 GitHub），並支援「上傳／貼上圖片後自動反推」、一鍵測試連線與「個人專屬免輸入書籤連結（`#gk=...`）」
    - **亦支援 OpenAI / 自訂相容端點**（GPT-4o、OpenRouter、Ollama、LM Studio）
    - **無 API Key 工作流**：
      - 瀏覽器本地 Canvas 即時提取 5 組主色票、明暗鍵值、色溫、飽和度、對比度與建議 `--ar`

@@ -115,7 +115,7 @@
 
           <button type="button" class="btn btn-primary btn-block" id="btnAnalyzeAI">
             <span class="btn-spinner hidden" id="analyzeSpinner"></span>
-            <span id="analyzeBtnText">✦ 使用 Gemini Pro 視覺反推五大面向</span>
+            <span id="analyzeBtnText">✦ 使用 Gemini 3.8 Flash 視覺反推五大面向</span>
           </button>
 
           <div class="auto-analyze-row">
@@ -123,7 +123,7 @@
               <input type="checkbox" id="chkAutoAnalyze" checked />
               <span>上傳／貼上圖片後自動 AI 反推</span>
             </label>
-            <span class="model-pill" id="activeModelPill">gemini-2.5-pro</span>
+            <span class="model-pill" id="activeModelPill">models/gemini-3.8-flash</span>
           </div>
 
           <div class="secondary-actions">
@@ -319,13 +319,13 @@
   <div class="modal-backdrop hidden" id="apiModal" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
     <div class="modal">
       <div class="modal-header">
-        <h3 id="apiModalTitle">AI Pro API 設定（預設 Google Gemini Pro）</h3>
+        <h3 id="apiModalTitle">AI API 設定（預設 models/gemini-3.8-flash）</h3>
         <button type="button" class="btn btn-icon btn-xs modal-close" data-close="apiModal">✕</button>
       </div>
       <div class="modal-body">
         <div class="info-banner">
           <div>
-            <strong>預設採用 Google Gemini 2.5 Pro</strong>：金鑰僅加密儲存在您瀏覽器本機（<code>localStorage</code>），絕不上傳公開 GitHub 或任何第三方伺服器。
+            <strong>預設採用 Google Gemini 3.8 Flash（<code>models/gemini-3.8-flash</code>）</strong>：支援最新自訂推理力度 <code>thinkingLevel</code>；金鑰僅儲存在瀏覽器本機（<code>localStorage</code>），絕不上傳公開 GitHub。
           </div>
           <a class="btn btn-soft btn-xs" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">前往 AI Studio 取得 Key ↗</a>
         </div>
@@ -333,7 +333,7 @@
         <div class="form-group">
           <label for="apiProvider">AI 供應商</label>
           <select id="apiProvider">
-            <option value="gemini">Google Gemini API（預設 · AI Pro 推薦）</option>
+            <option value="gemini">Google Gemini API（預設 · 3.8 Flash 推薦）</option>
             <option value="openai">OpenAI（GPT-4o / GPT-4o-mini）</option>
             <option value="compatible">OpenAI 相容端點（OpenRouter / Ollama / LM Studio）</option>
           </select>
@@ -346,7 +346,7 @@
 
         <div class="form-group">
           <label for="apiModel">視覺模型名稱</label>
-          <input type="text" id="apiModel" placeholder="gemini-2.5-pro" />
+          <input type="text" id="apiModel" placeholder="models/gemini-3.8-flash" />
           <div class="quick-model-chips" id="quickModelChips"></div>
         </div>
 
@@ -361,7 +361,7 @@
         <div class="form-group" id="fallbackOptionGroup">
           <label class="checkbox-inline">
             <input type="checkbox" id="apiAutoFallback" checked />
-            <span>Pro 額度滿載（429/503）時，自動備援切換 <code>gemini-2.5-flash</code> 完成分析</span>
+            <span>若主要模型遇到限流或滿載（429/503/404），自動備援切換 <code>models/gemini-2.5-flash</code> 完成分析</span>
           </label>
         </div>
 

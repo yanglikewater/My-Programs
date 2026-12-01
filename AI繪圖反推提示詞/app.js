@@ -13,9 +13,9 @@
   };
 
   const QUICK_MODELS = {
-    gemini: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"],
+    gemini: ["models/gemini-3.8-flash", "models/gemini-2.5-pro", "models/gemini-2.5-flash"],
     openai: ["gpt-4o", "gpt-4o-mini"],
-    compatible: ["google/gemini-2.5-pro", "google/gemini-2.5-flash", "openai/gpt-4o", "qwen2.5vl:latest"]
+    compatible: ["google/gemini-3.8-flash", "google/gemini-2.5-pro", "openai/gpt-4o", "qwen2.5vl:latest"]
   };
 
   // 離線常見局部替換對照（無 API Key 時也能做快速體驗）
@@ -78,19 +78,28 @@
     const defaults = {
       provider: "gemini",
       baseUrl: "https://openrouter.ai/api/v1",
-      model: "gemini-2.5-pro",
+      model: "models/gemini-3.8-flash",
       apiKey: "",
       autoFallback: true,
-      autoAnalyze: true
+      autoAnalyze: true,
+      modelSchemaVersion: "3.8"
     };
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.API);
       if (raw) {
         const parsed = JSON.parse(raw);
         const merged = { ...defaults, ...parsed };
-        // 若尚未填入過金鑰且停留在舊預設 flash，自動升級為 AI Pro 預設模型
-        if (!merged.apiKey && merged.provider === "gemini" && merged.model === "gemini-2.5-flash") {
-          merged.model = "gemini-2.5-pro";
+        // 一次性自動升級舊預設 Gemini 模型至最新 models/gemini-3.8-flash（保留使用者原本的 apiKey）
+        if (
+          parsed.modelSchemaVersion !== "3.8" &&
+          merged.provider === "gemini" &&
+          (!merged.model || /^(?:models\/)?gemini-2\./i.test(merged.model))
+        ) {
+          merged.model = "models/gemini-3.8-flash";
+          merged.modelSchemaVersion = "3.8";
+          try {
+            localStorage.setItem(STORAGE_KEYS.API, JSON.stringify(merged));
+          } catch (_) {}
         }
         return merged;
       }
@@ -116,11 +125,12 @@
     if (!key) return false;
 
     const provider = params.get("p") || "gemini";
-    const model = params.get("m") || (provider === "gemini" ? "gemini-2.5-pro" : "gpt-4o");
+    const model = params.get("m") || (provider === "gemini" ? "models/gemini-3.8-flash" : "gpt-4o");
     state.apiConfig.provider = provider;
     state.apiConfig.model = model;
     state.apiConfig.apiKey = key;
     state.apiConfig.autoFallback = true;
+    state.apiConfig.modelSchemaVersion = "3.8";
     saveApiConfig();
 
     // 立即清除網址列上的金鑰片段，避免外露或留在螢幕上
@@ -615,7 +625,7 @@
     state.isAnalyzing = true;
     $("btnAnalyzeAI").disabled = true;
     $("analyzeSpinner").classList.remove("hidden");
-    const targetModelLabel = cfg.model || "gemini-2.5-pro";
+    const targetModelLabel = cfg.model || "models/gemini-3.8-flash";
     $("analyzeBtnText").textContent = `正在以 ${targetModelLabel} 拆解五大面向…`;
 
     try {
@@ -635,7 +645,7 @@
       }
 
       const toastMsg = meta.fallbackUsed
-        ? `Pro 暫時滿載，已自動切換 ${meta.usedModel} 完成五大面向反推！`
+        ? `主要模型暫時滿載，已自動切換 ${meta.usedModel} 完成五大面向反推！`
         : `已由 ${meta.usedModel || targetModelLabel} 完成五大面向拆解${sec ? `（${sec}）` : ""}！`;
 
       applyStructuredResult(result, { toastMsg });
@@ -834,9 +844,11 @@
   // ============================================================
   function updateAnalyzeButtonLabel() {
     const cfg = state.apiConfig;
-    const model = (cfg.model || "gemini-2.5-pro").trim();
+    const model = (cfg.model || "models/gemini-3.8-flash").trim();
     const shortName =
-      cfg.provider === "gemini" && model.includes("pro")
+      cfg.provider === "gemini" && /3\.8-flash/i.test(model)
+        ? "Gemini 3.8 Flash"
+        : cfg.provider === "gemini" && /pro/i.test(model)
         ? "Gemini Pro"
         : cfg.provider === "gemini"
         ? "Gemini"
@@ -853,10 +865,14 @@
     const label = $("apiStatusLabel");
     const hasKey = Boolean(cfg.apiKey) || cfg.provider === "compatible";
     dot.classList.toggle("connected", hasKey);
-    const model = (cfg.model || "gemini-2.5-pro").trim();
+    const model = (cfg.model || "models/gemini-3.8-flash").trim();
     if (cfg.apiKey) {
       if (cfg.provider === "gemini") {
-        label.textContent = model.includes("pro") ? "Gemini Pro 已就緒" : `${model} 已就緒`;
+        label.textContent = /3\.8-flash/i.test(model)
+          ? "Gemini 3.8 Flash 就緒"
+          : /pro/i.test(model)
+          ? "Gemini Pro 已就緒"
+          : `${model.replace(/^models\//, "")} 已就緒`;
       } else if (cfg.provider === "openai") {
         label.textContent = `OpenAI (${model}) 就緒`;
       } else {
@@ -865,7 +881,7 @@
     } else if (cfg.provider === "compatible" && cfg.baseUrl) {
       label.textContent = "相容端點模式";
     } else {
-      label.textContent = "設定 AI Pro API";
+      label.textContent = "設定 Gemini API";
     }
     $("chkAutoAnalyze").checked = Boolean(cfg.autoAnalyze);
     updateAnalyzeButtonLabel();
@@ -881,7 +897,7 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "model-chip";
-      btn.textContent = provider === "gemini" && idx === 0 ? `${m} ★ Pro 推薦` : m;
+      btn.textContent = provider === "gemini" && idx === 0 ? `${m} ★ 最新推薦` : m;
       btn.addEventListener("click", () => {
         $("apiModel").value = m;
       });
@@ -1242,7 +1258,7 @@
     $("btnApiSettings").addEventListener("click", () => {
       $("apiProvider").value = state.apiConfig.provider || "gemini";
       $("apiBaseUrl").value = state.apiConfig.baseUrl || "https://openrouter.ai/api/v1";
-      $("apiModel").value = state.apiConfig.model || "gemini-2.5-pro";
+      $("apiModel").value = state.apiConfig.model || "models/gemini-3.8-flash";
       $("apiKey").value = state.apiConfig.apiKey || "";
       $("apiAutoFallback").checked = state.apiConfig.autoFallback !== false;
       $("apiKey").type = "password";
@@ -1255,9 +1271,9 @@
     $("apiProvider").addEventListener("change", () => {
       const p = $("apiProvider").value;
       const defaultModels = {
-        gemini: "gemini-2.5-pro",
+        gemini: "models/gemini-3.8-flash",
         openai: "gpt-4o",
-        compatible: "google/gemini-2.5-pro"
+        compatible: "google/gemini-3.8-flash"
       };
       $("apiModel").value = defaultModels[p] || "";
       syncApiModalFields();
@@ -1276,7 +1292,7 @@
       const testCfg = {
         provider: $("apiProvider").value,
         baseUrl: $("apiBaseUrl").value.trim(),
-        model: $("apiModel").value.trim() || "gemini-2.5-pro",
+        model: $("apiModel").value.trim() || "models/gemini-3.8-flash",
         apiKey: $("apiKey").value.trim(),
         autoFallback: $("apiAutoFallback").checked
       };
@@ -1290,7 +1306,7 @@
         const res = await ANALYZER.testApiConnection(testCfg);
         box.className = "api-test-status ok";
         box.textContent = res.fallbackUsed
-          ? `✓ 連線成功（Pro 暫時滿載，自動備援 ${res.usedModel} 回應，延遲 ${res.elapsedMs}ms）`
+          ? `✓ 連線成功（主要模型暫時不可用，自動備援 ${res.usedModel} 回應，延遲 ${res.elapsedMs}ms）`
           : `✓ 連線成功！${res.usedModel} 正常運作（延遲 ${res.elapsedMs}ms）`;
       } catch (err) {
         box.className = "api-test-status err";
@@ -1308,7 +1324,7 @@
         return;
       }
       const provider = $("apiProvider").value;
-      const model = $("apiModel").value.trim() || "gemini-2.5-pro";
+      const model = $("apiModel").value.trim() || "models/gemini-3.8-flash";
       const baseUrl = window.location.origin === "null" ? window.location.href.split("#")[0] : window.location.origin + window.location.pathname;
       const params = new URLSearchParams({
         gk: btoa(key),
@@ -1324,9 +1340,10 @@
         ...state.apiConfig,
         provider: $("apiProvider").value,
         baseUrl: $("apiBaseUrl").value.trim(),
-        model: $("apiModel").value.trim() || "gemini-2.5-pro",
+        model: $("apiModel").value.trim() || "models/gemini-3.8-flash",
         apiKey: $("apiKey").value.trim(),
-        autoFallback: $("apiAutoFallback").checked
+        autoFallback: $("apiAutoFallback").checked,
+        modelSchemaVersion: "3.8"
       };
       saveApiConfig();
       updateApiStatusIndicator();

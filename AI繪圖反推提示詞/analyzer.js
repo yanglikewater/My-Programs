@@ -402,14 +402,43 @@ window.PromptLensAnalyzer = (() => {
     };
   }
 
-  const FALLBACK_GEMINI_MODEL = "gemini-2.5-flash";
+  const DEFAULT_GEMINI_MODEL = "models/gemini-3.8-flash";
+  const FALLBACK_GEMINI_MODEL = "models/gemini-2.5-flash";
 
-  async function callGeminiSingle({ model, apiKey, parts, temperature = 0.35, jsonMode = true }) {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  function normalizeGeminiModelPath(model) {
+    const cleaned = String(model || DEFAULT_GEMINI_MODEL).trim().replace(/^\/+/, "");
+    return cleaned.startsWith("models/") ? cleaned : `models/${cleaned}`;
+  }
 
-    const generationConfig = { temperature };
+  function isGemini3Model(modelPath) {
+    return /models\/gemini-3(?:\.|-|$)/i.test(modelPath);
+  }
+
+  function resolveThinkingLevel(detailLevel, fallback = "MEDIUM") {
+    const map = {
+      concise: "LOW",
+      balanced: "MEDIUM",
+      ultra: "HIGH"
+    };
+    return map[detailLevel] || fallback;
+  }
+
+  async function callGeminiSingle({ model, apiKey, parts, temperature = 0.35, thinkingLevel = "MEDIUM", jsonMode = true }) {
+    const modelPath = normalizeGeminiModelPath(model);
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/${modelPath}:generateContent?key=${encodeURIComponent(
+      apiKey
+    )}`;
+
+    const generationConfig = {};
+    if (isGemini3Model(modelPath)) {
+      // Gemini 3.x (包含 models/gemini-3.8-flash) 不再使用 temperature/top_p/top_k，改以 thinkingLevel 控制推理力度
+      const safeLevel = ["LOW", "MEDIUM", "HIGH"].includes(String(thinkingLevel).toUpperCase())
+        ? String(thinkingLevel).toUpperCase()
+        : "MEDIUM";
+      generationConfig.thinkingConfig = { thinkingLevel: safeLevel };
+    } else {
+      generationConfig.temperature = temperature;
+    }
     if (jsonMode) generationConfig.responseMimeType = "application/json";
 
     const res = await fetch(endpoint, {
@@ -428,13 +457,28 @@ window.PromptLensAnalyzer = (() => {
       throw err;
     }
     const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("\n") || "";
-    return { text, usedModel: model };
+    return { text, usedModel: modelPath };
   }
 
-  async function callGeminiWithFallback({ model, apiKey, parts, temperature = 0.35, jsonMode = true, autoFallback = true }) {
-    const primaryModel = (model || "gemini-2.5-pro").trim();
+  async function callGeminiWithFallback({
+    model,
+    apiKey,
+    parts,
+    temperature = 0.35,
+    thinkingLevel = "MEDIUM",
+    jsonMode = true,
+    autoFallback = true
+  }) {
+    const primaryModel = normalizeGeminiModelPath(model || DEFAULT_GEMINI_MODEL);
     try {
-      const res = await callGeminiSingle({ model: primaryModel, apiKey, parts, temperature, jsonMode });
+      const res = await callGeminiSingle({
+        model: primaryModel,
+        apiKey,
+        parts,
+        temperature,
+        thinkingLevel,
+        jsonMode
+      });
       return { ...res, fallbackUsed: false };
     } catch (err) {
       const canFallback =
@@ -447,6 +491,7 @@ window.PromptLensAnalyzer = (() => {
         apiKey,
         parts,
         temperature,
+        thinkingLevel,
         jsonMode
       });
       return { ...res, fallbackUsed: true, primaryError: err.message };
@@ -463,10 +508,11 @@ window.PromptLensAnalyzer = (() => {
 
     if (provider === "gemini") {
       const res = await callGeminiWithFallback({
-        model: model || "gemini-2.5-pro",
+        model: model || DEFAULT_GEMINI_MODEL,
         apiKey,
         parts: [{ text: "Reply with only OK." }],
         temperature: 0,
+        thinkingLevel: "LOW",
         jsonMode: false,
         autoFallback
       });
@@ -481,7 +527,7 @@ window.PromptLensAnalyzer = (() => {
       provider === "openai"
         ? "https://api.openai.com/v1"
         : (baseUrl || "https://openrouter.ai/api/v1").replace(/\/+$/, "");
-    const targetModel = (model || (provider === "openai" ? "gpt-4o" : "google/gemini-2.5-pro")).trim();
+    const targetModel = (model || (provider === "openai" ? "gpt-4o" : "google/gemini-3.8-flash")).trim();
 
     const headers = { "Content-Type": "application/json" };
     if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
@@ -512,7 +558,7 @@ window.PromptLensAnalyzer = (() => {
     const start = performance.now();
     const { provider, apiKey, model, baseUrl, autoFallback = true } = config;
     if (provider !== "compatible" && !apiKey) {
-      throw new Error("尚未填寫 API Key，請先點擊右上角「設定 AI Pro API」。");
+      throw new Error("尚未填寫 API Key，請先點擊右上角「設定 Gemini API」。");
     }
 
     const prepared = prepareImageForApi(imgEl, 1280);
@@ -523,7 +569,7 @@ window.PromptLensAnalyzer = (() => {
 
     if (provider === "gemini") {
       const res = await callGeminiWithFallback({
-        model: model || "gemini-2.5-pro",
+        model: model || DEFAULT_GEMINI_MODEL,
         apiKey,
         parts: [
           { text: systemPrompt },
@@ -535,6 +581,7 @@ window.PromptLensAnalyzer = (() => {
           }
         ],
         temperature: 0.35,
+        thinkingLevel: resolveThinkingLevel(detailLevel, "MEDIUM"),
         jsonMode: true,
         autoFallback
       });
@@ -553,7 +600,7 @@ window.PromptLensAnalyzer = (() => {
       provider === "openai"
         ? "https://api.openai.com/v1"
         : (baseUrl || "https://openrouter.ai/api/v1").replace(/\/+$/, "");
-    const targetModel = (model || (provider === "openai" ? "gpt-4o" : "google/gemini-2.5-pro")).trim();
+    const targetModel = (model || (provider === "openai" ? "gpt-4o" : "google/gemini-3.8-flash")).trim();
 
     const headers = { "Content-Type": "application/json" };
     if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
@@ -623,10 +670,11 @@ ${contextSummary}
 
     if (provider === "gemini") {
       const res = await callGeminiWithFallback({
-        model: model || "gemini-2.5-pro",
+        model: model || DEFAULT_GEMINI_MODEL,
         apiKey,
         parts: [{ text: prompt }],
         temperature: 0.45,
+        thinkingLevel: "LOW",
         jsonMode: true,
         autoFallback
       });
@@ -638,7 +686,7 @@ ${contextSummary}
       provider === "openai"
         ? "https://api.openai.com/v1"
         : (baseUrl || "https://openrouter.ai/api/v1").replace(/\/+$/, "");
-    const targetModel = (model || (provider === "openai" ? "gpt-4o" : "google/gemini-2.5-pro")).trim();
+    const targetModel = (model || (provider === "openai" ? "gpt-4o" : "google/gemini-3.8-flash")).trim();
 
     const headers = { "Content-Type": "application/json" };
     if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
@@ -665,6 +713,9 @@ ${contextSummary}
   }
 
   return {
+    DEFAULT_GEMINI_MODEL,
+    normalizeGeminiModelPath,
+    isGemini3Model,
     analyzeImageLocally,
     parseAiResponseText,
     testApiConnection,
