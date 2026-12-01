@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PromptLens · AI 繪圖逆向工程（Image-to-Prompt 反推提示詞）</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <!-- 頂部導覽列 -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 28 28" fill="none">
+          <rect x="2" y="2" width="24" height="24" rx="7" stroke="url(#g1)" stroke-width="2" />
+          <circle cx="14" cy="14" r="5" stroke="url(#g2)" stroke-width="2" />
+          <circle cx="14" cy="14" r="1.8" fill="#F8FAFC" />
+          <path d="M14 5V7.5M14 20.5V23M5 14H7.5M20.5 14H23" stroke="url(#g1)" stroke-width="1.6" stroke-linecap="round" />
+          <defs>
+            <linearGradient id="g1" x1="2" y1="2" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#A78BFA" />
+              <stop offset="0.5" stop-color="#38BDF8" />
+              <stop offset="1" stop-color="#FB923C" />
+            </linearGradient>
+            <linearGradient id="g2" x1="9" y1="9" x2="19" y2="19" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#F472B6" />
+              <stop offset="1" stop-color="#34D399" />
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <div>
+        <h1 class="brand-title">PromptLens <span class="badge-beta">Image-to-Prompt</span></h1>
+        <p class="brand-sub">AI 繪圖逆向工程 · 五大面向結構化反推提示詞工作室</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <button type="button" class="btn btn-ghost btn-sm" id="btnPresets" title="載入經典拆解範例">
+        <span class="icon">✦</span> 經典範例
+      </button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btnHistory" title="查看分析歷史紀錄">
+        <span class="icon">◷</span> 歷史紀錄 <span class="count-pill" id="historyCount">0</span>
+      </button>
+      <button type="button" class="btn btn-outline btn-sm" id="btnApiSettings" title="設定 Vision AI API 金鑰">
+        <span class="status-dot" id="apiStatusDot"></span>
+        <span id="apiStatusLabel">設定 AI API</span>
+      </button>
+      <button type="button" class="btn btn-icon" id="btnThemeToggle" title="切換深淺色主題" aria-label="切換深淺色主題">
+        <span id="themeIcon">☀</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主工作區 -->
+  <main class="workspace">
+    <!-- 左欄：圖片上傳 + 影像光學分析 + 快速動作 -->
+    <aside class="left-panel">
+      <section class="card upload-card">
+        <div class="card-header">
+          <div>
+            <h2>1. 上傳參考圖像</h2>
+            <p class="muted">拖曳、點擊選擇或直接 <kbd>Ctrl+V</kbd> 貼上圖片</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-xs hidden" id="btnClearImage">更換圖片</button>
+        </div>
+
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="上傳圖片區域">
+          <input type="file" id="fileInput" accept="image/*" hidden />
+          <div class="dropzone-empty" id="dropzoneEmpty">
+            <div class="upload-orb">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" />
+              </svg>
+            </div>
+            <p class="dropzone-title">拖放圖片至此，或點擊瀏覽</p>
+            <p class="dropzone-hint">支援 PNG / JPG / WEBP · 可直接貼上剪貼簿截圖</p>
+          </div>
+
+          <div class="preview-wrap hidden" id="previewWrap">
+            <img id="previewImage" alt="上傳的參考圖預覽" />
+            <div class="preview-overlay">
+              <span class="meta-chip" id="imgDimensions">- × -</span>
+              <span class="meta-chip" id="imgAspectRatio">AR -</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- AI 分析動作區 -->
+        <div class="analyze-controls">
+          <div class="analyze-options-row">
+            <label class="field-inline">
+              <span>反推精細度</span>
+              <select id="detailLevel">
+                <option value="balanced" selected>均衡標準（推薦）</option>
+                <option value="concise">精簡核心詞彙</option>
+                <option value="ultra">極致電影級細節</option>
+              </select>
+            </label>
+            <label class="field-inline">
+              <span>目標繪圖模型</span>
+              <select id="targetEngine">
+                <option value="universal" selected>通用 / Flux / Imagen</option>
+                <option value="midjourney">Midjourney v6+</option>
+                <option value="sd">Stable Diffusion / ComfyUI</option>
+              </select>
+            </label>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-block" id="btnAnalyzeAI">
+            <span class="btn-spinner hidden" id="analyzeSpinner"></span>
+            <span id="analyzeBtnText">✦ AI 視覺反推五大面向</span>
+          </button>
+
+          <div class="secondary-actions">
+            <button type="button" class="btn btn-soft btn-sm" id="btnCopyVisionPrompt" title="無 API Key 時，複製結構化指令貼到 ChatGPT / Gemini / Claude">
+              📋 複製外部 AI 反推指令
+            </button>
+            <button type="button" class="btn btn-soft btn-sm" id="btnImportExternal" title="貼上外部 AI 回傳的 JSON 或文字拆解結果">
+              📥 匯入外部 AI 結果
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 本地影像光學與色彩偵測卡片 -->
+      <section class="card telemetry-card" id="telemetryCard">
+        <div class="card-header">
+          <div>
+            <h3>本地影像光學與色票分析</h3>
+            <p class="muted">瀏覽器即時解析原圖色彩基調與光影屬性</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-xs hidden" id="btnApplyColorHints">套用到光影色彩</button>
+        </div>
+
+        <div id="telemetryEmpty" class="telemetry-empty">
+          上傳圖片後，系統將自動提取 5 組主色票、明暗調性、飽和度與建議長寬比。
+        </div>
+
+        <div id="telemetryData" class="hidden">
+          <div class="palette-strip" id="paletteStrip" aria-label="提取的主色票"></div>
+          <div class="metrics-grid">
+            <div class="metric-item">
+              <span class="metric-label">色溫基調</span>
+              <strong id="metricTemp">-</strong>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">明暗光感</span>
+              <strong id="metricBrightness">-</strong>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">色彩飽和度</span>
+              <strong id="metricSaturation">-</strong>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">明暗對比</span>
+              <strong id="metricContrast">-</strong>
+            </div>
+          </div>
+          <p class="telemetry-tip" id="telemetryHint"></p>
+        </div>
+      </section>
+
+      <!-- 實戰套用公式說明卡片 -->
+      <section class="card formula-guide-card">
+        <div class="card-header">
+          <h3>實戰權重套用公式</h3>
+          <button type="button" class="btn btn-ghost btn-xs" id="btnResetOrder">重設黃金順序</button>
+        </div>
+        <p class="muted small-desc">依權重由高到低排列（可於下方點擊箭頭微調順序，或局部開關/替換單一面向）：</p>
+        <div class="formula-chips" id="formulaOrderChips"></div>
+      </section>
+    </aside>
+
+    <!-- 右欄：最終組裝提示詞 + 五大核心面向拆解編輯器 -->
+    <section class="right-panel">
+      <!-- 實戰組裝輸出區 -->
+      <section class="card output-card">
+        <div class="card-header output-header">
+          <div>
+            <h2>2. 結構化反推提示詞輸出</h2>
+            <p class="muted">依權重公式即時組裝，色塊對應五大面向，可直接複製用於 AI 繪圖</p>
+          </div>
+          <div class="output-toolbar">
+            <div class="segmented" role="tablist" aria-label="提示詞輸出模式">
+              <button type="button" class="seg-btn active" data-format="universal">通用</button>
+              <button type="button" class="seg-btn" data-format="midjourney">Midjourney</button>
+              <button type="button" class="seg-btn" data-format="sd">SD / ComfyUI</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 彩色結構高亮檢視 -->
+        <div class="prompt-preview-box">
+          <div class="prompt-preview-top">
+            <span class="label-tag">英文完整 Prompt（實戰公式排列）</span>
+            <div class="prompt-stats">
+              <span id="wordCount">0 words</span>
+              <span class="divider">·</span>
+              <span id="activeDimCount">0 / 5 面向啟用</span>
+            </div>
+          </div>
+
+          <div class="prompt-highlighted" id="promptHighlighted" aria-live="polite">
+            <span class="placeholder-text">上傳圖片進行 AI 分析、載入經典範例，或在下方五大面向挑選詞彙與撰寫描述，系統將依黃金權重公式自動組裝提示詞…</span>
+          </div>
+
+          <!-- Midjourney 專屬參數列 -->
+          <div class="mj-params hidden" id="mjParamsBar">
+            <label>
+              <span>--ar</span>
+              <input type="text" id="mjAr" value="16:9" placeholder="16:9" />
+            </label>
+            <label>
+              <span>--v</span>
+              <select id="mjVersion">
+                <option value="6.1" selected>6.1</option>
+                <option value="7">7</option>
+                <option value="6.0">6.0</option>
+                <option value="niji 6">niji 6</option>
+              </select>
+            </label>
+            <label>
+              <span>--stylize</span>
+              <input type="number" id="mjStylize" value="250" min="0" max="1000" step="50" />
+            </label>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="mjStyleRaw" />
+              <span>--style raw</span>
+            </label>
+          </div>
+
+          <!-- 繁體中文結構對照 -->
+          <div class="prompt-zh-box">
+            <span class="label-tag">繁體中文語意拆解對照</span>
+            <div class="prompt-zh-content" id="promptZhPreview">尚未產生中文語意對照。</div>
+          </div>
+
+          <!-- 負面提示詞 -->
+          <div class="negative-box">
+            <div class="negative-head">
+              <label for="negativePromptInput" class="label-tag">Negative Prompt（負面排除詞）</label>
+              <div class="negative-actions">
+                <button type="button" class="btn btn-ghost btn-xs" id="btnDefaultNeg">填入通用防崩壞詞</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="btnCopyNeg">複製負面詞</button>
+              </div>
+            </div>
+            <input type="text" id="negativePromptInput" placeholder="例如：blurry, low quality, deformed hands, extra fingers, watermark, text, oversaturated" />
+          </div>
+        </div>
+
+        <div class="output-footer">
+          <div class="legend-list">
+            <span class="legend-item" data-dim="style"><i></i>風格媒材</span>
+            <span class="legend-item" data-dim="subject"><i></i>核心主體</span>
+            <span class="legend-item" data-dim="environment"><i></i>環境背景</span>
+            <span class="legend-item" data-dim="lighting"><i></i>光影色彩</span>
+            <span class="legend-item" data-dim="composition"><i></i>構圖鏡頭</span>
+          </div>
+          <div class="output-cta">
+            <button type="button" class="btn btn-ghost btn-sm" id="btnSaveHistory">💾 儲存至歷史</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnExportMd">⬇ 匯出 Markdown</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnCopyFinal">📋 複製完整 Prompt</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 局部微調指令列 -->
+      <section class="card remix-bar">
+        <div class="remix-head">
+          <span class="remix-badge">局部元素微調</span>
+          <span class="muted">保持原圖靈魂，快速替換單一面向或透過 AI 局部改寫</span>
+        </div>
+        <div class="remix-controls">
+          <select id="remixTargetDim" aria-label="選擇要局部替換的面向">
+            <option value="style">藝術風格與媒材</option>
+            <option value="subject">核心主體</option>
+            <option value="environment">環境與背景</option>
+            <option value="lighting">光影與色彩</option>
+            <option value="composition">構圖與鏡頭參數</option>
+          </select>
+          <input type="text" id="remixInstruction" placeholder="輸入局部修改想法，例如：把風格改成吉卜力動畫、或把背景改成下雪的京都街道…" />
+          <button type="button" class="btn btn-accent btn-sm" id="btnRemixApply">✨ 智慧局部改寫</button>
+        </div>
+      </section>
+
+      <!-- 五大核心面向卡片列表 -->
+      <div class="dimensions-header">
+        <div>
+          <h2>3. 五大核心面向拆解與微調</h2>
+          <p class="muted">點擊標籤快速套用或移除，也可直接修改英文與中文敘述，即時更新上方提示詞</p>
+        </div>
+        <div class="dim-bulk-actions">
+          <button type="button" class="btn btn-ghost btn-xs" id="btnExpandAll">全部展開詞庫</button>
+          <button type="button" class="btn btn-ghost btn-xs" id="btnCollapseAll">全部收合詞庫</button>
+          <button type="button" class="btn btn-ghost btn-xs danger-text" id="btnClearAllDims">清空全部內容</button>
+        </div>
+      </div>
+
+      <div class="dimensions-list" id="dimensionsList"></div>
+    </section>
+  </main>
+
+  <!-- API 設定 Modal -->
+  <div class="modal-backdrop hidden" id="apiModal" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="apiModalTitle">Vision AI API 設定</h3>
+        <button type="button" class="btn btn-icon btn-xs modal-close" data-close="apiModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted small-desc">
+          API 金鑰僅安全儲存在您本機瀏覽器的 <code>localStorage</code>，不會上傳至任何第三方伺服器。若未填寫金鑰，仍可使用「複製外部 AI 反推指令 + 匯入結果」與本地色票詞庫功能。
+        </p>
+
+        <div class="form-group">
+          <label for="apiProvider">AI 供應商</label>
+          <select id="apiProvider">
+            <option value="gemini">Google Gemini（推薦 · 支援免費額度）</option>
+            <option value="openai">OpenAI（GPT-4o / GPT-4o-mini）</option>
+            <option value="compatible">OpenAI 相容端點（OpenRouter / Ollama / LM Studio）</option>
+          </select>
+        </div>
+
+        <div class="form-group" id="baseUrlGroup">
+          <label for="apiBaseUrl">API Base URL</label>
+          <input type="url" id="apiBaseUrl" placeholder="https://openrouter.ai/api/v1" />
+        </div>
+
+        <div class="form-group">
+          <label for="apiModel">視覺模型名稱</label>
+          <input type="text" id="apiModel" placeholder="gemini-2.5-flash" />
+          <div class="quick-model-chips" id="quickModelChips"></div>
+        </div>
+
+        <div class="form-group">
+          <label for="apiKey">API Key <span class="muted">（Ollama 本地模型可留空）</span></label>
+          <div class="input-with-btn">
+            <input type="password" id="apiKey" placeholder="輸入您的 API Key…" autocomplete="off" />
+            <button type="button" class="btn btn-ghost btn-sm" id="btnToggleKeyVis">顯示</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost btn-sm danger-text" id="btnClearApiKey">清除金鑰</button>
+        <div class="spacer"></div>
+        <button type="button" class="btn btn-ghost btn-sm" data-close="apiModal">取消</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnSaveApiSettings">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 經典範例 Modal -->
+  <div class="modal-backdrop hidden" id="presetsModal" role="dialog" aria-modal="true" aria-labelledby="presetsModalTitle">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="presetsModalTitle">經典反推範例庫</h3>
+        <button type="button" class="btn btn-icon btn-xs modal-close" data-close="presetsModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted small-desc">選擇任一範例立即體驗五大面向拆解結構，並可任意微調單一元素進行風格或場景替換。</p>
+        <div class="presets-grid" id="presetsGrid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 匯入外部 AI 結果 Modal -->
+  <div class="modal-backdrop hidden" id="importModal" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="importModalTitle">匯入外部 AI 反推結果</h3>
+        <button type="button" class="btn btn-icon btn-xs modal-close" data-close="importModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted small-desc">
+          先點擊「複製外部 AI 反推指令」連同圖片貼給 ChatGPT / Gemini / Claude，再將回傳的 JSON 或文字直接貼到下方，系統會自動拆解並填入五大面向編輯器。
+        </p>
+        <textarea id="importTextarea" rows="12" placeholder='貼上 AI 回傳的 JSON（例如 {"style": {...}, "subject": {...}, ...}）或結構化五大面向文字…'></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost btn-sm" data-close="importModal">取消</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnConfirmImport">解析並填入五大面向</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 歷史紀錄 Drawer / Modal -->
+  <div class="modal-backdrop hidden" id="historyModal" role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="historyModalTitle">反推歷史紀錄</h3>
+        <button type="button" class="btn btn-icon btn-xs modal-close" data-close="historyModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="historyList" class="history-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost btn-sm danger-text" id="btnClearHistory">清空全部紀錄</button>
+        <div class="spacer"></div>
+        <button type="button" class="btn btn-ghost btn-sm" data-close="historyModal">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知 -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="presets.js"></script>
+  <script src="analyzer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
