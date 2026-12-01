@@ -402,11 +402,117 @@ window.PromptLensAnalyzer = (() => {
     };
   }
 
+  const FALLBACK_GEMINI_MODEL = "gemini-2.5-flash";
+
+  async function callGeminiSingle({ model, apiKey, parts, temperature = 0.35, jsonMode = true }) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const generationConfig = { temperature };
+    if (jsonMode) generationConfig.responseMimeType = "application/json";
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts }],
+        generationConfig
+      })
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data?.error?.message || `Gemini API 錯誤 (HTTP ${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+    const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("\n") || "";
+    return { text, usedModel: model };
+  }
+
+  async function callGeminiWithFallback({ model, apiKey, parts, temperature = 0.35, jsonMode = true, autoFallback = true }) {
+    const primaryModel = (model || "gemini-2.5-pro").trim();
+    try {
+      const res = await callGeminiSingle({ model: primaryModel, apiKey, parts, temperature, jsonMode });
+      return { ...res, fallbackUsed: false };
+    } catch (err) {
+      const canFallback =
+        autoFallback &&
+        primaryModel !== FALLBACK_GEMINI_MODEL &&
+        (err.status === 429 || err.status === 503 || err.status === 404);
+      if (!canFallback) throw err;
+      const res = await callGeminiSingle({
+        model: FALLBACK_GEMINI_MODEL,
+        apiKey,
+        parts,
+        temperature,
+        jsonMode
+      });
+      return { ...res, fallbackUsed: true, primaryError: err.message };
+    }
+  }
+
+  // 測試 API 金鑰與模型連線狀態
+  async function testApiConnection(config) {
+    const start = performance.now();
+    const { provider, apiKey, model, baseUrl, autoFallback = true } = config;
+    if (provider !== "compatible" && !apiKey) {
+      throw new Error("請先輸入 API Key 再進行測試。");
+    }
+
+    if (provider === "gemini") {
+      const res = await callGeminiWithFallback({
+        model: model || "gemini-2.5-pro",
+        apiKey,
+        parts: [{ text: "Reply with only OK." }],
+        temperature: 0,
+        jsonMode: false,
+        autoFallback
+      });
+      return {
+        usedModel: res.usedModel,
+        fallbackUsed: res.fallbackUsed,
+        elapsedMs: Math.round(performance.now() - start)
+      };
+    }
+
+    const endpointBase =
+      provider === "openai"
+        ? "https://api.openai.com/v1"
+        : (baseUrl || "https://openrouter.ai/api/v1").replace(/\/+$/, "");
+    const targetModel = (model || (provider === "openai" ? "gpt-4o" : "google/gemini-2.5-pro")).trim();
+
+    const headers = { "Content-Type": "application/json" };
+    if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
+
+    const res = await fetch(`${endpointBase}/chat/completions`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: targetModel,
+        max_tokens: 8,
+        messages: [{ role: "user", content: "Reply with only OK." }]
+      })
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error?.message || `連線失敗 (HTTP ${res.status})`);
+    }
+    return {
+      usedModel: targetModel,
+      fallbackUsed: false,
+      elapsedMs: Math.round(performance.now() - start)
+    };
+  }
+
   // 呼叫 Vision AI API 執行圖片反推
   async function analyzeImageWithAI({ imgEl, config, detailLevel, targetEngine }) {
-    const { provider, apiKey, model, baseUrl } = config;
+    const start = performance.now();
+    const { provider, apiKey, model, baseUrl, autoFallback = true } = config;
     if (provider !== "compatible" && !apiKey) {
-      throw new Error("尚未填寫 API Key，請先點擊右上角「設定 AI API」。");
+      throw new Error("尚未填寫 API Key，請先點擊右上角「設定 AI Pro API」。");
     }
 
     const prepared = prepareImageForApi(imgEl, 1280);
@@ -416,44 +522,30 @@ window.PromptLensAnalyzer = (() => {
     });
 
     if (provider === "gemini") {
-      const targetModel = (model || "gemini-2.5-flash").trim();
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        targetModel
-      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                { text: systemPrompt },
-                {
-                  inline_data: {
-                    mime_type: prepared.mimeType,
-                    data: prepared.base64
-                  }
-                }
-              ]
+      const res = await callGeminiWithFallback({
+        model: model || "gemini-2.5-pro",
+        apiKey,
+        parts: [
+          { text: systemPrompt },
+          {
+            inline_data: {
+              mime_type: prepared.mimeType,
+              data: prepared.base64
             }
-          ],
-          generationConfig: {
-            temperature: 0.35,
-            responseMimeType: "application/json"
           }
-        })
+        ],
+        temperature: 0.35,
+        jsonMode: true,
+        autoFallback
       });
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const msg = data?.error?.message || `Gemini API 錯誤 (HTTP ${res.status})`;
-        throw new Error(msg);
-      }
-
-      const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("\n") || "";
-      return parseAiResponseText(text);
+      const parsed = parseAiResponseText(res.text);
+      parsed.meta = {
+        usedModel: res.usedModel,
+        fallbackUsed: res.fallbackUsed,
+        elapsedMs: Math.round(performance.now() - start)
+      };
+      return parsed;
     }
 
     // OpenAI 或 OpenAI 相容端點
@@ -461,7 +553,7 @@ window.PromptLensAnalyzer = (() => {
       provider === "openai"
         ? "https://api.openai.com/v1"
         : (baseUrl || "https://openrouter.ai/api/v1").replace(/\/+$/, "");
-    const targetModel = (model || (provider === "openai" ? "gpt-4o-mini" : "google/gemini-2.0-flash-001")).trim();
+    const targetModel = (model || (provider === "openai" ? "gpt-4o" : "google/gemini-2.5-pro")).trim();
 
     const headers = { "Content-Type": "application/json" };
     if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
@@ -492,12 +584,18 @@ window.PromptLensAnalyzer = (() => {
     }
 
     const text = data?.choices?.[0]?.message?.content || "";
-    return parseAiResponseText(text);
+    const parsed = parseAiResponseText(text);
+    parsed.meta = {
+      usedModel: targetModel,
+      fallbackUsed: false,
+      elapsedMs: Math.round(performance.now() - start)
+    };
+    return parsed;
   }
 
   // 呼叫 AI 進行單一面向「局部元素微調替換」
   async function remixDimensionWithAI({ config, targetDimId, instruction, currentDimensions }) {
-    const { provider, apiKey, model, baseUrl } = config;
+    const { provider, apiKey, model, baseUrl, autoFallback = true } = config;
     if (provider !== "compatible" && !apiKey) {
       throw new Error("需要設定 API Key 才能使用 AI 局部改寫。");
     }
@@ -524,27 +622,15 @@ ${contextSummary}
 }`;
 
     if (provider === "gemini") {
-      const targetModel = (model || "gemini-2.5-flash").trim();
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        targetModel
-      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.45,
-            responseMimeType: "application/json"
-          }
-        })
+      const res = await callGeminiWithFallback({
+        model: model || "gemini-2.5-pro",
+        apiKey,
+        parts: [{ text: prompt }],
+        temperature: 0.45,
+        jsonMode: true,
+        autoFallback
       });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error?.message || `Gemini API 錯誤 (${res.status})`);
-      const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("\n") || "";
-      const parsed = JSON.parse(text.replace(/```(?:json)?|```/gi, "").trim());
+      const parsed = JSON.parse(res.text.replace(/```(?:json)?|```/gi, "").trim());
       return normalizeDimValue(parsed);
     }
 
@@ -552,7 +638,7 @@ ${contextSummary}
       provider === "openai"
         ? "https://api.openai.com/v1"
         : (baseUrl || "https://openrouter.ai/api/v1").replace(/\/+$/, "");
-    const targetModel = (model || (provider === "openai" ? "gpt-4o-mini" : "google/gemini-2.0-flash-001")).trim();
+    const targetModel = (model || (provider === "openai" ? "gpt-4o" : "google/gemini-2.5-pro")).trim();
 
     const headers = { "Content-Type": "application/json" };
     if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
@@ -581,6 +667,7 @@ ${contextSummary}
   return {
     analyzeImageLocally,
     parseAiResponseText,
+    testApiConnection,
     analyzeImageWithAI,
     remixDimensionWithAI
   };

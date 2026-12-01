@@ -13,9 +13,9 @@
   };
 
   const QUICK_MODELS = {
-    gemini: ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
-    openai: ["gpt-4o-mini", "gpt-4o"],
-    compatible: ["google/gemini-2.0-flash-001", "openai/gpt-4o-mini", "qwen2.5vl:latest", "llama3.2-vision"]
+    gemini: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.0-flash"],
+    openai: ["gpt-4o", "gpt-4o-mini"],
+    compatible: ["google/gemini-2.5-pro", "google/gemini-2.5-flash", "openai/gpt-4o", "qwen2.5vl:latest"]
   };
 
   // 離線常見局部替換對照（無 API Key 時也能做快速體驗）
@@ -75,16 +75,59 @@
   }
 
   function loadApiConfig() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEYS.API);
-      if (raw) return JSON.parse(raw);
-    } catch (_) {}
-    return {
+    const defaults = {
       provider: "gemini",
       baseUrl: "https://openrouter.ai/api/v1",
-      model: "gemini-2.5-flash",
-      apiKey: ""
+      model: "gemini-2.5-pro",
+      apiKey: "",
+      autoFallback: true,
+      autoAnalyze: true
     };
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.API);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const merged = { ...defaults, ...parsed };
+        // 若尚未填入過金鑰且停留在舊預設 flash，自動升級為 AI Pro 預設模型
+        if (!merged.apiKey && merged.provider === "gemini" && merged.model === "gemini-2.5-flash") {
+          merged.model = "gemini-2.5-pro";
+        }
+        return merged;
+      }
+    } catch (_) {}
+    return defaults;
+  }
+
+  // 從個人專屬書籤連結（#gk=...）安全載入金鑰（Fragment 僅在瀏覽器本機解析，不傳送給伺服器）
+  function importKeyFromUrlHash() {
+    const hash = window.location.hash || "";
+    if (!hash || hash.length < 4) return false;
+    const params = new URLSearchParams(hash.slice(1));
+    const encodedKey = params.get("gk");
+    const rawKey = params.get("gemini_key");
+    let key = "";
+    if (encodedKey) {
+      try {
+        key = atob(decodeURIComponent(encodedKey)).trim();
+      } catch (_) {}
+    } else if (rawKey) {
+      key = rawKey.trim();
+    }
+    if (!key) return false;
+
+    const provider = params.get("p") || "gemini";
+    const model = params.get("m") || (provider === "gemini" ? "gemini-2.5-pro" : "gpt-4o");
+    state.apiConfig.provider = provider;
+    state.apiConfig.model = model;
+    state.apiConfig.apiKey = key;
+    state.apiConfig.autoFallback = true;
+    saveApiConfig();
+
+    // 立即清除網址列上的金鑰片段，避免外露或留在螢幕上
+    try {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    } catch (_) {}
+    return true;
   }
 
   function saveApiConfig() {
@@ -471,7 +514,14 @@
 
       renderLocalTelemetry(analysis);
       renderOutput();
-      showToast("圖片載入完成，已完成本地色票與光學偵測", "success");
+
+      const hasApiReady = state.apiConfig.provider === "compatible" || Boolean(state.apiConfig.apiKey);
+      if (state.apiConfig.autoAnalyze && hasApiReady) {
+        showToast("圖片已載入，正在自動呼叫 AI Pro 視覺反推…", "info");
+        runAiAnalysis();
+      } else {
+        showToast("圖片載入完成，已完成本地色票與光學偵測", "success");
+      }
     };
     img.src = dataUrl;
   }
@@ -565,7 +615,8 @@
     state.isAnalyzing = true;
     $("btnAnalyzeAI").disabled = true;
     $("analyzeSpinner").classList.remove("hidden");
-    $("analyzeBtnText").textContent = "正在拆解五大面向中…";
+    const targetModelLabel = cfg.model || "gemini-2.5-pro";
+    $("analyzeBtnText").textContent = `正在以 ${targetModelLabel} 拆解五大面向…`;
 
     try {
       const result = await ANALYZER.analyzeImageWithAI({
@@ -575,9 +626,19 @@
         targetEngine: $("targetEngine").value
       });
 
-      applyStructuredResult(result, {
-        toastMsg: "AI 視覺反推完成！已依五大面向拆解填入"
-      });
+      const meta = result.meta || {};
+      const sec = meta.elapsedMs ? `${(meta.elapsedMs / 1000).toFixed(1)}s` : "";
+      const badge = $("lastUsedModelBadge");
+      if (meta.usedModel && badge) {
+        badge.textContent = `${meta.usedModel}${meta.fallbackUsed ? " (自動備援)" : ""}${sec ? ` · ${sec}` : ""}`;
+        badge.classList.remove("hidden");
+      }
+
+      const toastMsg = meta.fallbackUsed
+        ? `Pro 暫時滿載，已自動切換 ${meta.usedModel} 完成五大面向反推！`
+        : `已由 ${meta.usedModel || targetModelLabel} 完成五大面向拆解${sec ? `（${sec}）` : ""}！`;
+
+      applyStructuredResult(result, { toastMsg });
       saveCurrentToHistory(false);
     } catch (err) {
       console.error(err);
@@ -586,7 +647,7 @@
       state.isAnalyzing = false;
       $("btnAnalyzeAI").disabled = false;
       $("analyzeSpinner").classList.add("hidden");
-      $("analyzeBtnText").textContent = "✦ AI 視覺反推五大面向";
+      updateAnalyzeButtonLabel();
     }
   }
 
@@ -771,32 +832,56 @@
   // ============================================================
   // API 設定 Modal 與經典範例 Modal
   // ============================================================
+  function updateAnalyzeButtonLabel() {
+    const cfg = state.apiConfig;
+    const model = (cfg.model || "gemini-2.5-pro").trim();
+    const shortName =
+      cfg.provider === "gemini" && model.includes("pro")
+        ? "Gemini Pro"
+        : cfg.provider === "gemini"
+        ? "Gemini"
+        : cfg.provider === "openai"
+        ? "OpenAI"
+        : "AI";
+    $("analyzeBtnText").textContent = `✦ 使用 ${shortName} 視覺反推五大面向`;
+    $("activeModelPill").textContent = model;
+  }
+
   function updateApiStatusIndicator() {
     const cfg = state.apiConfig;
     const dot = $("apiStatusDot");
     const label = $("apiStatusLabel");
     const hasKey = Boolean(cfg.apiKey) || cfg.provider === "compatible";
     dot.classList.toggle("connected", hasKey);
+    const model = (cfg.model || "gemini-2.5-pro").trim();
     if (cfg.apiKey) {
-      const pName = cfg.provider === "gemini" ? "Gemini" : cfg.provider === "openai" ? "OpenAI" : "自訂 API";
-      label.textContent = `${pName} 已就緒`;
+      if (cfg.provider === "gemini") {
+        label.textContent = model.includes("pro") ? "Gemini Pro 已就緒" : `${model} 已就緒`;
+      } else if (cfg.provider === "openai") {
+        label.textContent = `OpenAI (${model}) 就緒`;
+      } else {
+        label.textContent = "自訂 API 已就緒";
+      }
     } else if (cfg.provider === "compatible" && cfg.baseUrl) {
       label.textContent = "相容端點模式";
     } else {
-      label.textContent = "設定 AI API";
+      label.textContent = "設定 AI Pro API";
     }
+    $("chkAutoAnalyze").checked = Boolean(cfg.autoAnalyze);
+    updateAnalyzeButtonLabel();
   }
 
   function syncApiModalFields() {
     const provider = $("apiProvider").value;
     $("baseUrlGroup").classList.toggle("hidden", provider !== "compatible");
+    $("fallbackOptionGroup").classList.toggle("hidden", provider !== "gemini");
     const chips = $("quickModelChips");
     chips.innerHTML = "";
-    (QUICK_MODELS[provider] || []).forEach((m) => {
+    (QUICK_MODELS[provider] || []).forEach((m, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "model-chip";
-      btn.textContent = m;
+      btn.textContent = provider === "gemini" && idx === 0 ? `${m} ★ Pro 推薦` : m;
       btn.addEventListener("click", () => {
         $("apiModel").value = m;
       });
@@ -948,6 +1033,11 @@
 
     // AI 分析與外部工作流
     $("btnAnalyzeAI").addEventListener("click", runAiAnalysis);
+
+    $("chkAutoAnalyze").addEventListener("change", (e) => {
+      state.apiConfig.autoAnalyze = e.target.checked;
+      saveApiConfig();
+    });
 
     $("btnCopyVisionPrompt").addEventListener("click", () => {
       const prompt = DATA.buildVisionInstruction({
@@ -1152,10 +1242,12 @@
     $("btnApiSettings").addEventListener("click", () => {
       $("apiProvider").value = state.apiConfig.provider || "gemini";
       $("apiBaseUrl").value = state.apiConfig.baseUrl || "https://openrouter.ai/api/v1";
-      $("apiModel").value = state.apiConfig.model || "gemini-2.5-flash";
+      $("apiModel").value = state.apiConfig.model || "gemini-2.5-pro";
       $("apiKey").value = state.apiConfig.apiKey || "";
+      $("apiAutoFallback").checked = state.apiConfig.autoFallback !== false;
       $("apiKey").type = "password";
       $("btnToggleKeyVis").textContent = "顯示";
+      $("apiTestStatus").classList.add("hidden");
       syncApiModalFields();
       openModal("apiModal");
     });
@@ -1163,9 +1255,9 @@
     $("apiProvider").addEventListener("change", () => {
       const p = $("apiProvider").value;
       const defaultModels = {
-        gemini: "gemini-2.5-flash",
-        openai: "gpt-4o-mini",
-        compatible: "google/gemini-2.0-flash-001"
+        gemini: "gemini-2.5-pro",
+        openai: "gpt-4o",
+        compatible: "google/gemini-2.5-pro"
       };
       $("apiModel").value = defaultModels[p] || "";
       syncApiModalFields();
@@ -1178,17 +1270,68 @@
       $("btnToggleKeyVis").textContent = show ? "隱藏" : "顯示";
     });
 
-    $("btnSaveApiSettings").addEventListener("click", () => {
-      state.apiConfig = {
+    $("btnTestApi").addEventListener("click", async () => {
+      const box = $("apiTestStatus");
+      const btn = $("btnTestApi");
+      const testCfg = {
         provider: $("apiProvider").value,
         baseUrl: $("apiBaseUrl").value.trim(),
-        model: $("apiModel").value.trim(),
-        apiKey: $("apiKey").value.trim()
+        model: $("apiModel").value.trim() || "gemini-2.5-pro",
+        apiKey: $("apiKey").value.trim(),
+        autoFallback: $("apiAutoFallback").checked
+      };
+
+      box.className = "api-test-status";
+      box.textContent = `正在測試連線至 ${testCfg.model}…`;
+      box.classList.remove("hidden");
+      btn.disabled = true;
+
+      try {
+        const res = await ANALYZER.testApiConnection(testCfg);
+        box.className = "api-test-status ok";
+        box.textContent = res.fallbackUsed
+          ? `✓ 連線成功（Pro 暫時滿載，自動備援 ${res.usedModel} 回應，延遲 ${res.elapsedMs}ms）`
+          : `✓ 連線成功！${res.usedModel} 正常運作（延遲 ${res.elapsedMs}ms）`;
+      } catch (err) {
+        box.className = "api-test-status err";
+        box.textContent = `✕ 連線失敗：${err.message}`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("btnCopyPersonalLink").addEventListener("click", () => {
+      const key = $("apiKey").value.trim();
+      if (!key) {
+        showToast("請先貼上您的 API Key，再產生專屬免輸入書籤連結", "error");
+        $("apiKey").focus();
+        return;
+      }
+      const provider = $("apiProvider").value;
+      const model = $("apiModel").value.trim() || "gemini-2.5-pro";
+      const baseUrl = window.location.origin === "null" ? window.location.href.split("#")[0] : window.location.origin + window.location.pathname;
+      const params = new URLSearchParams({
+        gk: btoa(key),
+        p: provider,
+        m: model
+      });
+      const personalUrl = `${baseUrl}#${params.toString()}`;
+      copyText(personalUrl, "已複製個人專屬書籤連結！請僅存於自己書籤，勿公開分享");
+    });
+
+    $("btnSaveApiSettings").addEventListener("click", () => {
+      state.apiConfig = {
+        ...state.apiConfig,
+        provider: $("apiProvider").value,
+        baseUrl: $("apiBaseUrl").value.trim(),
+        model: $("apiModel").value.trim() || "gemini-2.5-pro",
+        apiKey: $("apiKey").value.trim(),
+        autoFallback: $("apiAutoFallback").checked
       };
       saveApiConfig();
       updateApiStatusIndicator();
       closeModal("apiModal");
-      showToast("API 設定已儲存至本機瀏覽器", "success");
+      showToast(`已啟用 ${state.apiConfig.model}，金鑰安全儲存於本機瀏覽器`, "success");
     });
 
     $("btnClearApiKey").addEventListener("click", () => {
@@ -1272,12 +1415,16 @@
   // ============================================================
   function init() {
     initTheme();
+    const importedFromHash = importKeyFromUrlHash();
     updateApiStatusIndicator();
     updateHistoryBadge();
     bindEvents();
 
     // 首次進入載入需求中的「雨夜東京霓虹街頭」經典範例，立即展示五大面向與權重公式效果
     applyStructuredResult(DATA.SAMPLE_PRESETS[0]);
+    if (importedFromHash) {
+      showToast(`已從專屬書籤自動載入 ${state.apiConfig.model} API Key，網址列已自動隱藏金鑰`, "success");
+    }
   }
 
   document.addEventListener("DOMContentLoaded", init);

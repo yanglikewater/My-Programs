@@ -47,9 +47,9 @@
       <button type="button" class="btn btn-ghost btn-sm" id="btnHistory" title="查看分析歷史紀錄">
         <span class="icon">◷</span> 歷史紀錄 <span class="count-pill" id="historyCount">0</span>
       </button>
-      <button type="button" class="btn btn-outline btn-sm" id="btnApiSettings" title="設定 Vision AI API 金鑰">
+      <button type="button" class="btn btn-outline btn-sm" id="btnApiSettings" title="設定 Google Gemini AI Pro API 金鑰">
         <span class="status-dot" id="apiStatusDot"></span>
-        <span id="apiStatusLabel">設定 AI API</span>
+        <span id="apiStatusLabel">設定 AI Pro API</span>
       </button>
       <button type="button" class="btn btn-icon" id="btnThemeToggle" title="切換深淺色主題" aria-label="切換深淺色主題">
         <span id="themeIcon">☀</span>
@@ -115,8 +115,16 @@
 
           <button type="button" class="btn btn-primary btn-block" id="btnAnalyzeAI">
             <span class="btn-spinner hidden" id="analyzeSpinner"></span>
-            <span id="analyzeBtnText">✦ AI 視覺反推五大面向</span>
+            <span id="analyzeBtnText">✦ 使用 Gemini Pro 視覺反推五大面向</span>
           </button>
+
+          <div class="auto-analyze-row">
+            <label class="checkbox-inline" title="設定 API Key 後，上傳或貼上圖片會立即自動分析">
+              <input type="checkbox" id="chkAutoAnalyze" checked />
+              <span>上傳／貼上圖片後自動 AI 反推</span>
+            </label>
+            <span class="model-pill" id="activeModelPill">gemini-2.5-pro</span>
+          </div>
 
           <div class="secondary-actions">
             <button type="button" class="btn btn-soft btn-sm" id="btnCopyVisionPrompt" title="無 API Key 時，複製結構化指令貼到 ChatGPT / Gemini / Claude">
@@ -199,7 +207,7 @@
         <!-- 彩色結構高亮檢視 -->
         <div class="prompt-preview-box">
           <div class="prompt-preview-top">
-            <span class="label-tag">英文完整 Prompt（實戰公式排列）</span>
+            <span class="label-tag">英文完整 Prompt（實戰公式排列）<span class="engine-badge hidden" id="lastUsedModelBadge"></span></span>
             <div class="prompt-stats">
               <span id="wordCount">0 words</span>
               <span class="divider">·</span>
@@ -311,18 +319,21 @@
   <div class="modal-backdrop hidden" id="apiModal" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
     <div class="modal">
       <div class="modal-header">
-        <h3 id="apiModalTitle">Vision AI API 設定</h3>
+        <h3 id="apiModalTitle">AI Pro API 設定（預設 Google Gemini Pro）</h3>
         <button type="button" class="btn btn-icon btn-xs modal-close" data-close="apiModal">✕</button>
       </div>
       <div class="modal-body">
-        <p class="muted small-desc">
-          API 金鑰僅安全儲存在您本機瀏覽器的 <code>localStorage</code>，不會上傳至任何第三方伺服器。若未填寫金鑰，仍可使用「複製外部 AI 反推指令 + 匯入結果」與本地色票詞庫功能。
-        </p>
+        <div class="info-banner">
+          <div>
+            <strong>預設採用 Google Gemini 2.5 Pro</strong>：金鑰僅加密儲存在您瀏覽器本機（<code>localStorage</code>），絕不上傳公開 GitHub 或任何第三方伺服器。
+          </div>
+          <a class="btn btn-soft btn-xs" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">前往 AI Studio 取得 Key ↗</a>
+        </div>
 
         <div class="form-group">
           <label for="apiProvider">AI 供應商</label>
           <select id="apiProvider">
-            <option value="gemini">Google Gemini（推薦 · 支援免費額度）</option>
+            <option value="gemini">Google Gemini API（預設 · AI Pro 推薦）</option>
             <option value="openai">OpenAI（GPT-4o / GPT-4o-mini）</option>
             <option value="compatible">OpenAI 相容端點（OpenRouter / Ollama / LM Studio）</option>
           </select>
@@ -335,23 +346,36 @@
 
         <div class="form-group">
           <label for="apiModel">視覺模型名稱</label>
-          <input type="text" id="apiModel" placeholder="gemini-2.5-flash" />
+          <input type="text" id="apiModel" placeholder="gemini-2.5-pro" />
           <div class="quick-model-chips" id="quickModelChips"></div>
         </div>
 
         <div class="form-group">
           <label for="apiKey">API Key <span class="muted">（Ollama 本地模型可留空）</span></label>
           <div class="input-with-btn">
-            <input type="password" id="apiKey" placeholder="輸入您的 API Key…" autocomplete="off" />
+            <input type="password" id="apiKey" placeholder="貼上您的 AIza... Gemini API Key" autocomplete="off" />
             <button type="button" class="btn btn-ghost btn-sm" id="btnToggleKeyVis">顯示</button>
           </div>
         </div>
+
+        <div class="form-group" id="fallbackOptionGroup">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="apiAutoFallback" checked />
+            <span>Pro 額度滿載（429/503）時，自動備援切換 <code>gemini-2.5-flash</code> 完成分析</span>
+          </label>
+        </div>
+
+        <div class="api-test-row">
+          <button type="button" class="btn btn-soft btn-sm" id="btnTestApi">⚡ 測試 API 連線</button>
+          <button type="button" class="btn btn-soft btn-sm" id="btnCopyPersonalLink" title="產生僅供您個人收藏的專屬書籤網址，跨裝置開啟即可自動載入 Key 且網址列自動隱藏">🔗 複製專屬免輸入書籤連結</button>
+        </div>
+        <div class="api-test-status hidden" id="apiTestStatus"></div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost btn-sm danger-text" id="btnClearApiKey">清除金鑰</button>
         <div class="spacer"></div>
         <button type="button" class="btn btn-ghost btn-sm" data-close="apiModal">取消</button>
-        <button type="button" class="btn btn-primary btn-sm" id="btnSaveApiSettings">儲存設定</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnSaveApiSettings">儲存並啟用</button>
       </div>
     </div>
   </div>
