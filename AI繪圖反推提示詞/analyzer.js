@@ -403,7 +403,17 @@ window.PromptLensAnalyzer = (() => {
   }
 
   const DEFAULT_GEMINI_MODEL = "models/gemini-3.8-flash";
-  const FALLBACK_GEMINI_MODEL = "models/gemini-2.5-flash";
+  const STATIC_FALLBACK_GEMINI_MODELS = [
+    "models/gemini-3.8-flash",
+    "models/gemini-flash-latest",
+    "models/gemini-pro-latest",
+    "models/gemini-3-flash-preview",
+    "models/gemini-3-pro-preview",
+    "models/gemini-2.5-pro"
+  ];
+
+  // 快取同一 API Key 的線上可用模型列表，避免每次請求重複查詢
+  const availableModelsCache = new Map();
 
   function normalizeGeminiModelPath(model) {
     const cleaned = String(model || DEFAULT_GEMINI_MODEL).trim().replace(/^\/+/, "");
@@ -411,7 +421,7 @@ window.PromptLensAnalyzer = (() => {
   }
 
   function isGemini3Model(modelPath) {
-    return /models\/gemini-3(?:\.|-|$)/i.test(modelPath);
+    return /models\/gemini-(?:3|4)(?:\.|-|$)/i.test(modelPath);
   }
 
   function resolveThinkingLevel(detailLevel, fallback = "MEDIUM") {
@@ -423,23 +433,74 @@ window.PromptLensAnalyzer = (() => {
     return map[detailLevel] || fallback;
   }
 
-  async function callGeminiSingle({ model, apiKey, parts, temperature = 0.35, thinkingLevel = "MEDIUM", jsonMode = true }) {
-    const modelPath = normalizeGeminiModelPath(model);
+  // 依據視覺理解與世代新舊對可用模型做優先排序
+  function scoreGeminiModel(modelPath) {
+    const m = modelPath.toLowerCase();
+    if (m === "models/gemini-3.8-flash") return 1000;
+    if (/^models\/gemini-3\.8-pro/.test(m)) return 960;
+    if (/^models\/gemini-3\.8-flash/.test(m)) return 940;
+    const verMatch = m.match(/^models\/gemini-(\d+)(?:\.(\d+))?/);
+    let score = 100;
+    if (verMatch) {
+      const major = parseInt(verMatch[1], 10) || 0;
+      const minor = parseInt(verMatch[2] || "0", 10) || 0;
+      score = major * 200 + minor * 20;
+    }
+    if (m.includes("flash-latest")) score = Math.max(score, 820);
+    else if (m.includes("pro-latest")) score = Math.max(score, 810);
+    else if (m.includes("flash")) score += 15;
+    else if (m.includes("pro")) score += 10;
+
+    if (m.includes("lite")) score -= 25;
+    if (m.includes("preview") || m.includes("exp")) score -= 8;
+    return score;
+  }
+
+  function isUsableVisionGeminiModel(entry) {
+    const name = String(entry?.name || "");
+    const methods = Array.isArray(entry?.supportedGenerationMethods) ? entry.supportedGenerationMethods : [];
+    if (!methods.includes("generateContent")) return false;
+    if (!/^models\/gemini-/i.test(name)) return false;
+    // 排除語音、生圖、生影片、嵌入、純推理非視覺或特定專用變體
+    if (/(tts|audio|live|image-generation|imagen|veo|embedding|aqa|robotics|computer-use|cyber|nano|vision-only)/i.test(name)) {
+      return false;
+    }
+    return true;
+  }
+
+  // 即時查詢此 API Key 目前實際可用的 Gemini 模型清單
+  async function listAvailableGeminiModels(apiKey, { forceRefresh = false } = {}) {
+    if (!apiKey) return [];
+    if (!forceRefresh && availableModelsCache.has(apiKey)) {
+      return availableModelsCache.get(apiKey);
+    }
+
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=${encodeURIComponent(
+      apiKey
+    )}`;
+    const res = await fetch(endpoint, { method: "GET" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error?.message || `無法查詢可用模型清單 (HTTP ${res.status})`);
+    }
+
+    const list = (data.models || [])
+      .filter(isUsableVisionGeminiModel)
+      .map((m) => ({
+        name: normalizeGeminiModelPath(m.name),
+        displayName: m.displayName || m.name,
+        score: scoreGeminiModel(normalizeGeminiModelPath(m.name))
+      }))
+      .sort((a, b) => b.score - a.score);
+
+    availableModelsCache.set(apiKey, list);
+    return list;
+  }
+
+  async function callGeminiRequest({ modelPath, apiKey, parts, generationConfig }) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/${modelPath}:generateContent?key=${encodeURIComponent(
       apiKey
     )}`;
-
-    const generationConfig = {};
-    if (isGemini3Model(modelPath)) {
-      // Gemini 3.x (包含 models/gemini-3.8-flash) 不再使用 temperature/top_p/top_k，改以 thinkingLevel 控制推理力度
-      const safeLevel = ["LOW", "MEDIUM", "HIGH"].includes(String(thinkingLevel).toUpperCase())
-        ? String(thinkingLevel).toUpperCase()
-        : "MEDIUM";
-      generationConfig.thinkingConfig = { thinkingLevel: safeLevel };
-    } else {
-      generationConfig.temperature = temperature;
-    }
-    if (jsonMode) generationConfig.responseMimeType = "application/json";
 
     const res = await fetch(endpoint, {
       method: "POST",
@@ -460,6 +521,38 @@ window.PromptLensAnalyzer = (() => {
     return { text, usedModel: modelPath };
   }
 
+  async function callGeminiSingle({ model, apiKey, parts, temperature = 0.35, thinkingLevel = "MEDIUM", jsonMode = true }) {
+    const modelPath = normalizeGeminiModelPath(model);
+    const generationConfig = {};
+
+    if (isGemini3Model(modelPath)) {
+      const safeLevel = ["LOW", "MEDIUM", "HIGH"].includes(String(thinkingLevel).toUpperCase())
+        ? String(thinkingLevel).toUpperCase()
+        : "MEDIUM";
+      generationConfig.thinkingConfig = { thinkingLevel: safeLevel };
+    } else {
+      generationConfig.temperature = temperature;
+    }
+    if (jsonMode) generationConfig.responseMimeType = "application/json";
+
+    try {
+      return await callGeminiRequest({ modelPath, apiKey, parts, generationConfig });
+    } catch (err) {
+      // 若該模型不接受 thinkingConfig 或 temperature 等參數（HTTP 400），以最精簡設定自動重試同模型一次
+      const isParamMismatch =
+        err.status === 400 &&
+        /(thinking|temperature|generationConfig|unknown name|invalid argument)/i.test(err.message || "");
+      if (!isParamMismatch) throw err;
+      const minimalConfig = jsonMode ? { responseMimeType: "application/json" } : {};
+      return await callGeminiRequest({ modelPath, apiKey, parts, generationConfig: minimalConfig });
+    }
+  }
+
+  function isInvalidApiKeyError(err) {
+    const msg = String(err?.message || "");
+    return /API key not valid|API_KEY_INVALID|invalid api key|PERMISSION_DENIED/i.test(msg);
+  }
+
   async function callGeminiWithFallback({
     model,
     apiKey,
@@ -470,6 +563,8 @@ window.PromptLensAnalyzer = (() => {
     autoFallback = true
   }) {
     const primaryModel = normalizeGeminiModelPath(model || DEFAULT_GEMINI_MODEL);
+    let primaryErr = null;
+
     try {
       const res = await callGeminiSingle({
         model: primaryModel,
@@ -479,23 +574,78 @@ window.PromptLensAnalyzer = (() => {
         thinkingLevel,
         jsonMode
       });
-      return { ...res, fallbackUsed: false };
+      return { ...res, fallbackUsed: false, autoAdjusted: false };
     } catch (err) {
-      const canFallback =
-        autoFallback &&
-        primaryModel !== FALLBACK_GEMINI_MODEL &&
-        (err.status === 429 || err.status === 503 || err.status === 404);
-      if (!canFallback) throw err;
-      const res = await callGeminiSingle({
-        model: FALLBACK_GEMINI_MODEL,
-        apiKey,
-        parts,
-        temperature,
-        thinkingLevel,
-        jsonMode
-      });
-      return { ...res, fallbackUsed: true, primaryError: err.message };
+      primaryErr = err;
+      // 若是 API Key 本身無效或關閉自動備援，直接回報錯誤
+      if (!autoFallback || isInvalidApiKeyError(err)) {
+        throw err;
+      }
     }
+
+    // 主模型不可用時，先即時向 Google API 查詢「此金鑰真正可用的模型列表」
+    const candidates = [];
+    const seen = new Set([primaryModel]);
+
+    // 若錯誤訊息直接提示建議的新模型名稱（例如 models/gemini-3.8-flash），最優先加入
+    const suggestedMatch = String(primaryErr?.message || "").match(/models\/gemini-[a-z0-9._-]+/gi);
+    if (suggestedMatch) {
+      for (const m of suggestedMatch) {
+        const norm = normalizeGeminiModelPath(m);
+        if (!seen.has(norm) && !/no longer available/i.test(m)) {
+          seen.add(norm);
+          candidates.push(norm);
+        }
+      }
+    }
+
+    try {
+      const liveModels = await listAvailableGeminiModels(apiKey, { forceRefresh: true });
+      for (const item of liveModels) {
+        if (!seen.has(item.name)) {
+          seen.add(item.name);
+          candidates.push(item.name);
+        }
+      }
+    } catch (_) {
+      // 若模型查詢端點也受限，退回靜態新世代候選名單（不含已停用的 gemini-2.5-flash）
+      for (const m of STATIC_FALLBACK_GEMINI_MODELS) {
+        if (!seen.has(m)) {
+          seen.add(m);
+          candidates.push(m);
+        }
+      }
+    }
+
+    let lastErr = primaryErr;
+    const maxAttempts = Math.min(candidates.length, 5);
+    for (let i = 0; i < maxAttempts; i++) {
+      const candidate = candidates[i];
+      try {
+        const res = await callGeminiSingle({
+          model: candidate,
+          apiKey,
+          parts,
+          temperature,
+          thinkingLevel,
+          jsonMode
+        });
+        return {
+          ...res,
+          fallbackUsed: true,
+          autoAdjusted: true,
+          previousModel: primaryModel,
+          primaryError: primaryErr.message
+        };
+      } catch (err) {
+        lastErr = err;
+        if (isInvalidApiKeyError(err)) throw err;
+      }
+    }
+
+    throw new Error(
+      `已嘗試 ${primaryModel} 及 ${maxAttempts} 個自動備援模型皆無法使用。最後錯誤：${lastErr.message}`
+    );
   }
 
   // 測試 API 金鑰與模型連線狀態
@@ -519,6 +669,8 @@ window.PromptLensAnalyzer = (() => {
       return {
         usedModel: res.usedModel,
         fallbackUsed: res.fallbackUsed,
+        autoAdjusted: res.autoAdjusted,
+        previousModel: res.previousModel,
         elapsedMs: Math.round(performance.now() - start)
       };
     }
@@ -549,6 +701,7 @@ window.PromptLensAnalyzer = (() => {
     return {
       usedModel: targetModel,
       fallbackUsed: false,
+      autoAdjusted: false,
       elapsedMs: Math.round(performance.now() - start)
     };
   }
@@ -590,6 +743,8 @@ window.PromptLensAnalyzer = (() => {
       parsed.meta = {
         usedModel: res.usedModel,
         fallbackUsed: res.fallbackUsed,
+        autoAdjusted: res.autoAdjusted,
+        previousModel: res.previousModel,
         elapsedMs: Math.round(performance.now() - start)
       };
       return parsed;
@@ -635,6 +790,7 @@ window.PromptLensAnalyzer = (() => {
     parsed.meta = {
       usedModel: targetModel,
       fallbackUsed: false,
+      autoAdjusted: false,
       elapsedMs: Math.round(performance.now() - start)
     };
     return parsed;
@@ -679,7 +835,9 @@ ${contextSummary}
         autoFallback
       });
       const parsed = JSON.parse(res.text.replace(/```(?:json)?|```/gi, "").trim());
-      return normalizeDimValue(parsed);
+      const normalized = normalizeDimValue(parsed);
+      normalized.meta = { usedModel: res.usedModel, autoAdjusted: res.autoAdjusted };
+      return normalized;
     }
 
     const endpointBase =
@@ -709,13 +867,16 @@ ${contextSummary}
     const start = cleaned.indexOf("{");
     const end = cleaned.lastIndexOf("}");
     const parsed = JSON.parse(cleaned.slice(start, end + 1));
-    return normalizeDimValue(parsed);
+    const normalized = normalizeDimValue(parsed);
+    normalized.meta = { usedModel: targetModel, autoAdjusted: false };
+    return normalized;
   }
 
   return {
     DEFAULT_GEMINI_MODEL,
     normalizeGeminiModelPath,
     isGemini3Model,
+    listAvailableGeminiModels,
     analyzeImageLocally,
     parseAiResponseText,
     testApiConnection,

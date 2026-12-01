@@ -13,7 +13,7 @@
   };
 
   const QUICK_MODELS = {
-    gemini: ["models/gemini-3.8-flash", "models/gemini-2.5-pro", "models/gemini-2.5-flash"],
+    gemini: ["models/gemini-3.8-flash", "models/gemini-flash-latest", "models/gemini-pro-latest"],
     openai: ["gpt-4o", "gpt-4o-mini"],
     compatible: ["google/gemini-3.8-flash", "google/gemini-2.5-pro", "openai/gpt-4o", "qwen2.5vl:latest"]
   };
@@ -82,21 +82,21 @@
       apiKey: "",
       autoFallback: true,
       autoAnalyze: true,
-      modelSchemaVersion: "3.8"
+      modelSchemaVersion: "3.8-auto"
     };
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.API);
       if (raw) {
         const parsed = JSON.parse(raw);
         const merged = { ...defaults, ...parsed };
-        // 一次性自動升級舊預設 Gemini 模型至最新 models/gemini-3.8-flash（保留使用者原本的 apiKey）
-        if (
-          parsed.modelSchemaVersion !== "3.8" &&
-          merged.provider === "gemini" &&
-          (!merged.model || /^(?:models\/)?gemini-2\./i.test(merged.model))
-        ) {
+        // 自動將已停用或舊版預設模型（如 gemini-2.5-flash / 2.0-flash）平滑升級為 models/gemini-3.8-flash，完整保留 apiKey
+        const isDeprecatedOrLegacy =
+          !merged.model ||
+          /^(?:models\/)?gemini-2\.5-flash$/i.test(merged.model) ||
+          (parsed.modelSchemaVersion !== "3.8-auto" && /^(?:models\/)?gemini-2\./i.test(merged.model));
+        if (merged.provider === "gemini" && isDeprecatedOrLegacy) {
           merged.model = "models/gemini-3.8-flash";
-          merged.modelSchemaVersion = "3.8";
+          merged.modelSchemaVersion = "3.8-auto";
           try {
             localStorage.setItem(STORAGE_KEYS.API, JSON.stringify(merged));
           } catch (_) {}
@@ -637,15 +637,22 @@
       });
 
       const meta = result.meta || {};
+      if (meta.autoAdjusted && meta.usedModel) {
+        state.apiConfig.model = meta.usedModel;
+        state.apiConfig.modelSchemaVersion = "3.8-auto";
+        saveApiConfig();
+        updateApiStatusIndicator();
+      }
+
       const sec = meta.elapsedMs ? `${(meta.elapsedMs / 1000).toFixed(1)}s` : "";
       const badge = $("lastUsedModelBadge");
       if (meta.usedModel && badge) {
-        badge.textContent = `${meta.usedModel}${meta.fallbackUsed ? " (自動備援)" : ""}${sec ? ` · ${sec}` : ""}`;
+        badge.textContent = `${meta.usedModel}${meta.fallbackUsed ? " (自動調整)" : ""}${sec ? ` · ${sec}` : ""}`;
         badge.classList.remove("hidden");
       }
 
-      const toastMsg = meta.fallbackUsed
-        ? `主要模型暫時滿載，已自動切換 ${meta.usedModel} 完成五大面向反推！`
+      const toastMsg = meta.autoAdjusted
+        ? `原模型不可用，已自動切換並記住可用模型 ${meta.usedModel} 完成反推！`
         : `已由 ${meta.usedModel || targetModelLabel} 完成五大面向拆解${sec ? `（${sec}）` : ""}！`;
 
       applyStructuredResult(result, { toastMsg });
@@ -684,6 +691,11 @@
           instruction,
           currentDimensions: state.dimensions
         });
+        if (updated.meta?.autoAdjusted && updated.meta?.usedModel) {
+          state.apiConfig.model = updated.meta.usedModel;
+          saveApiConfig();
+          updateApiStatusIndicator();
+        }
         state.dimensions[dimId].en = updated.en || state.dimensions[dimId].en;
         state.dimensions[dimId].zh = updated.zh || state.dimensions[dimId].zh;
         if (updated.notes?.length) state.dimensions[dimId].notes = updated.notes;
@@ -887,17 +899,19 @@
     updateAnalyzeButtonLabel();
   }
 
-  function syncApiModalFields() {
+  function syncApiModalFields(customModels = null) {
     const provider = $("apiProvider").value;
     $("baseUrlGroup").classList.toggle("hidden", provider !== "compatible");
     $("fallbackOptionGroup").classList.toggle("hidden", provider !== "gemini");
+    $("btnDiscoverModels").classList.toggle("hidden", provider !== "gemini");
     const chips = $("quickModelChips");
     chips.innerHTML = "";
-    (QUICK_MODELS[provider] || []).forEach((m, idx) => {
+    const list = Array.isArray(customModels) && customModels.length ? customModels : QUICK_MODELS[provider] || [];
+    list.slice(0, 6).forEach((m, idx) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "model-chip";
-      btn.textContent = provider === "gemini" && idx === 0 ? `${m} ★ 最新推薦` : m;
+      btn.textContent = provider === "gemini" && idx === 0 ? `${m} ★ 優先推薦` : m;
       btn.addEventListener("click", () => {
         $("apiModel").value = m;
       });
@@ -1286,6 +1300,40 @@
       $("btnToggleKeyVis").textContent = show ? "隱藏" : "顯示";
     });
 
+    $("btnDiscoverModels").addEventListener("click", async () => {
+      const key = $("apiKey").value.trim();
+      const box = $("apiTestStatus");
+      if (!key) {
+        showToast("請先貼上您的 Gemini API Key，再偵測可用模型", "error");
+        $("apiKey").focus();
+        return;
+      }
+      const btn = $("btnDiscoverModels");
+      btn.disabled = true;
+      btn.textContent = "偵測中…";
+      box.className = "api-test-status";
+      box.textContent = "正在向 Google API 查詢您金鑰目前可用的模型…";
+      box.classList.remove("hidden");
+
+      try {
+        const models = await ANALYZER.listAvailableGeminiModels(key, { forceRefresh: true });
+        if (!models.length) {
+          throw new Error("未找到支援圖文生成的 Gemini 模型，請確認金鑰權限。");
+        }
+        const names = models.map((m) => m.name);
+        syncApiModalFields(names);
+        $("apiModel").value = names[0];
+        box.className = "api-test-status ok";
+        box.textContent = `✓ 已偵測到 ${names.length} 個可用模型，已自動選取最佳模型：${names[0]}`;
+      } catch (err) {
+        box.className = "api-test-status err";
+        box.textContent = `✕ 模型偵測失敗：${err.message}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔄 偵測可用模型";
+      }
+    });
+
     $("btnTestApi").addEventListener("click", async () => {
       const box = $("apiTestStatus");
       const btn = $("btnTestApi");
@@ -1304,9 +1352,23 @@
 
       try {
         const res = await ANALYZER.testApiConnection(testCfg);
+        if (res.autoAdjusted && res.usedModel) {
+          $("apiModel").value = res.usedModel;
+          state.apiConfig = {
+            ...state.apiConfig,
+            provider: testCfg.provider,
+            baseUrl: testCfg.baseUrl,
+            model: res.usedModel,
+            apiKey: testCfg.apiKey,
+            autoFallback: testCfg.autoFallback,
+            modelSchemaVersion: "3.8-auto"
+          };
+          saveApiConfig();
+          updateApiStatusIndicator();
+        }
         box.className = "api-test-status ok";
-        box.textContent = res.fallbackUsed
-          ? `✓ 連線成功（主要模型暫時不可用，自動備援 ${res.usedModel} 回應，延遲 ${res.elapsedMs}ms）`
+        box.textContent = res.autoAdjusted
+          ? `✓ 原模型不可用，已自動切換並啟用可用模型：${res.usedModel}（延遲 ${res.elapsedMs}ms）`
           : `✓ 連線成功！${res.usedModel} 正常運作（延遲 ${res.elapsedMs}ms）`;
       } catch (err) {
         box.className = "api-test-status err";
@@ -1343,7 +1405,7 @@
         model: $("apiModel").value.trim() || "models/gemini-3.8-flash",
         apiKey: $("apiKey").value.trim(),
         autoFallback: $("apiAutoFallback").checked,
-        modelSchemaVersion: "3.8"
+        modelSchemaVersion: "3.8-auto"
       };
       saveApiConfig();
       updateApiStatusIndicator();

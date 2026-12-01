@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261202v3" />
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true"></div>
@@ -346,7 +346,10 @@
 
         <div class="form-group">
           <label for="apiModel">視覺模型名稱</label>
-          <input type="text" id="apiModel" placeholder="models/gemini-3.8-flash" />
+          <div class="input-with-btn">
+            <input type="text" id="apiModel" placeholder="models/gemini-3.8-flash" />
+            <button type="button" class="btn btn-soft btn-sm" id="btnDiscoverModels" title="即時向 Google API 查詢您的金鑰目前可用的模型清單">🔄 偵測可用模型</button>
+          </div>
           <div class="quick-model-chips" id="quickModelChips"></div>
         </div>
 
@@ -361,7 +364,7 @@
         <div class="form-group" id="fallbackOptionGroup">
           <label class="checkbox-inline">
             <input type="checkbox" id="apiAutoFallback" checked />
-            <span>若主要模型遇到限流或滿載（429/503/404），自動備援切換 <code>models/gemini-2.5-flash</code> 完成分析</span>
+            <span>若 <code>models/gemini-3.8-flash</code> 無法使用或滿載，自動偵測並切換此金鑰可用的最新 Gemini 模型</span>
           </label>
         </div>
 
@@ -435,8 +438,8 @@
   <!-- Toast 通知 -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
-  <script src="presets.js"></script>
-  <script src="analyzer.js"></script>
-  <script src="app.js"></script>
+  <script src="presets.js?v=20261202v3"></script>
+  <script src="analyzer.js?v=20261202v3"></script>
+  <script src="app.js?v=20261202v3"></script>
 </body>
 </html>
