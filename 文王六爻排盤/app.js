@@ -8,6 +8,7 @@
   const Cal = window.WenWangCalendar;
   const Data = window.IChingData;
   const Engine = window.WenWangEngine;
+  const Cloud = window.WenWangCloudSync;
 
   const STORAGE_HISTORY_KEY = 'wenwang_gua_history_v1';
   const STORAGE_THEME_KEY = 'wenwang_gua_theme_v1';
@@ -17,6 +18,8 @@
     timeMode: 'now',          // 'now' | 'custom' | 'ganzhi'
     activeMethod: 'computer', // 'computer' | 'manualCoins' | 'selectHex' | 'number'
     activeResultView: 'visual',
+    userPickedType: false,
+    cloudModalMode: 'appsScript',
     manualLineValues: [7, 7, 7, 7, 7, 7], // index 0=初爻 .. 5=上爻
     stepTosses: [],
     currentChart: null,
@@ -28,8 +31,11 @@
   const el = {};
   function cacheElements() {
     const ids = [
-      'liveGanzhiText', 'btnToggleHistory', 'historyCount', 'btnToggleTheme',
-      'questionInput', 'scopeChecker', 'scopeHintText', 'genderSelect', 'querentInput',
+      'liveGanzhiText', 'btnOpenCloudModal', 'cloudNavDot', 'cloudNavLabel',
+      'btnToggleHistory', 'historyCount', 'btnToggleTheme',
+      'questionInput', 'scopeChecker', 'scopeHintText',
+      'divinationTypeSelect', 'divinationTypeCustom', 'filenamePreviewText',
+      'genderSelect', 'querentInput',
       'customTimePanel', 'customDate', 'customTime',
       'manualGanzhiPanel', 'gzYear', 'gzMonth', 'gzDay', 'gzHour',
       'btnResetDefaults', 'paramVerifyBanner', 'paramVerifyText',
@@ -41,12 +47,18 @@
       'selectHexDirect', 'selectUpperTri', 'selectLowerTri', 'selectMovingToggles', 'btnSelectHexBuild',
       'numUpper', 'numLower', 'numMoving', 'btnNumberBuild', 'btnTimeNumbers',
       'emptyState', 'btnQuickDivine', 'btnLoadSample',
-      'chartResult', 'chartParamPills', 'btnCopyText', 'btnCopyAIPrompt', 'btnPrintChart',
+      'chartResult', 'chartParamPills', 'btnCopyText', 'btnCopyAIPrompt',
+      'btnDownloadMd', 'btnUploadDriveNow', 'btnPrintChart',
+      'cloudSyncBar', 'cloudSyncIcon', 'cloudSyncTitle', 'cloudSyncSub', 'cloudSyncActions',
       'chartQuestionBox', 'chartQuestionText', 'chartMetaLine', 'pillarsGrid', 'shenShaBox',
       'hexTitlesBar', 'hexTableBody', 'destinyTextPre', 'btnCopyText2', 'btnCopyAIPrompt2',
-      'chartDetailsGrid',
+      'chartDetailsGrid', 'mdPreviewFilename', 'markdownPreviewPre', 'btnCopyMd', 'btnDownloadMd2',
       'historyDrawer', 'drawerBackdrop', 'btnCloseHistory', 'historySearch',
-      'historyList', 'btnExportHistory', 'btnClearHistory',
+      'historyList', 'btnSyncAllUnsynced', 'btnExportHistory', 'btnClearHistory',
+      'cloudModal', 'cloudModalBackdrop', 'btnCloseCloudModal', 'btnCancelCloudModal',
+      'chkAutoUploadDrive', 'cloudPaneAppsScript', 'cloudPaneOAuth',
+      'btnCopyGasCode', 'inputAppsScriptUrl', 'inputFolderName', 'inputSecretToken',
+      'inputOAuthClientId', 'cloudTestResult', 'btnTestCloudConn', 'btnSaveCloudConfig',
       'toast'
     ];
     for (const id of ids) {
@@ -332,15 +344,73 @@
   }
 
   /* ------------------------------------------------------------------------
-     執行排盤並渲染結果
+     占卜類型與 Markdown 歸檔檔名即時預覽
      ------------------------------------------------------------------------ */
-  function executeDivination({ lineValues, methodLabel, tosses = null, overrideTimeInfo = null, saveToHistory = true }) {
+  function getSelectedDivinationType() {
+    const sel = el.divinationTypeSelect.value;
+    if (sel === '__custom__') {
+      return (el.divinationTypeCustom.value || '').trim() || '自訂占卜';
+    }
+    return sel || '綜合運勢';
+  }
+
+  function inferDivinationTypeFromQuestion(q) {
+    if (!q || state.userPickedType) return;
+    const rules = [
+      { type: '事業工作', re: /(工作|轉職|錄取|升遷|職場|離職|求職|面試|公司|事業|主管|創業)/ },
+      { type: '感情婚姻', re: /(感情|愛情|婚姻|復合|對象|桃花|曖昧|交往|分手|伴侶|結婚)/ },
+      { type: '財運投資', re: /(財運|投資|股票|買賣|獲利|資金|貸款|賺錢|基金|理財|財務|營收)/ },
+      { type: '合作簽約', re: /(合作|簽約|合約|專案|談判|業務|訂單|合夥)/ },
+      { type: '考試學業', re: /(考試|考運|升學|學業|上榜|證照|論文|申請學校)/ },
+      { type: '健康醫療', re: /(健康|生病|疾病|就醫|手術|治療|康復|身體|醫院|病情)/ },
+      { type: '家宅風水', re: /(買房|租屋|搬家|家宅|風水|房地產|陽宅|裝潢)/ },
+      { type: '出行遷移', re: /(出國|旅遊|出差|移民|搬遷|遠行|交通)/ },
+      { type: '官司訴訟', re: /(官司|訴訟|法律|糾紛|判決|調解)/ },
+      { type: '失物尋人', re: /(失物|遺失|找東西|尋人|不見)/ }
+    ];
+    for (const rule of rules) {
+      if (rule.re.test(q)) {
+        el.divinationTypeSelect.value = rule.type;
+        el.divinationTypeCustom.classList.add('hidden');
+        updateFilenamePreview();
+        return;
+      }
+    }
+  }
+
+  function updateFilenamePreview() {
+    let dateStr;
+    if (state.timeMode === 'custom' && el.customDate.value) {
+      dateStr = el.customDate.value;
+    } else {
+      const tw = Cal.getTaiwanNow();
+      const pad = (n) => String(n).padStart(2, '0');
+      dateStr = `${tw.year}-${pad(tw.month)}-${pad(tw.day)}`;
+    }
+    const safeType = getSelectedDivinationType().replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 20) || '綜合運勢';
+    el.filenamePreviewText.textContent = `${dateStr}_文王六爻_${safeType}.md`;
+  }
+
+  /* ------------------------------------------------------------------------
+     執行排盤並渲染結果（每次占卜後自動歸檔至 Google 雲端硬碟）
+     ------------------------------------------------------------------------ */
+  function executeDivination({
+    lineValues,
+    methodLabel,
+    tosses = null,
+    overrideTimeInfo = null,
+    overrideDivinationType = null,
+    saveToHistory = true,
+    existingCloudStatus = null
+  }) {
     const settings = getCurrentSettings();
     const timeInfo = overrideTimeInfo || resolveTimeInfo(settings);
+    const divinationType = overrideDivinationType || getSelectedDivinationType();
 
     const inputContext = {
       lineValues: [...lineValues],
       question: el.questionInput.value.trim(),
+      divinationType,
       gender: el.genderSelect.value,
       querent: el.querentInput.value.trim(),
       methodLabel,
@@ -357,6 +427,12 @@
 
     if (saveToHistory) {
       addHistoryEntry(chart);
+      // 每次正式占卜完成後，自動觸發雲端硬碟 .md 歸檔上傳
+      handlePostDivinationCloudSync(chart);
+    } else if (existingCloudStatus) {
+      renderCloudSyncBar(existingCloudStatus, chart);
+    } else {
+      renderCloudSyncBar({ state: 'preview' }, chart);
     }
 
     // 行動裝置自動平順捲動至盤面
@@ -378,12 +454,14 @@
     const updatedCtx = {
       ...state.lastInputContext,
       question: el.questionInput.value.trim() || state.lastInputContext.question,
+      divinationType: getSelectedDivinationType(),
       timeInfo,
       settings
     };
     state.lastInputContext = updatedCtx;
     state.currentChart = Engine.buildChart(updatedCtx);
     renderChart(state.currentChart);
+    renderCloudSyncBar({ state: 'idle' }, state.currentChart);
   }
 
   /* ------------------------------------------------------------------------
@@ -634,6 +712,10 @@
 
     // 9. 卦象詳解與經文
     renderDetailsView(chart);
+
+    // 10. Markdown 歸檔預覽（純文字盤面 + 卦象詳解與經文）
+    el.mdPreviewFilename.textContent = chart.markdownFilename;
+    el.markdownPreviewPre.textContent = chart.markdownOutput;
   }
 
   function renderDetailsView(chart) {
@@ -748,6 +830,8 @@
       id: chart.id,
       createdAt: chart.createdAt,
       question: chart.question,
+      divinationType: chart.divinationType,
+      markdownFilename: chart.markdownFilename,
       gender: chart.gender,
       querent: chart.querent,
       methodLabel: chart.methodLabel,
@@ -757,10 +841,19 @@
       summaryHex: chart.hasMoving
         ? `${chart.mainHex.name} 之 ${chart.changedHex.name}`
         : `${chart.mainHex.name}（靜卦）`,
-      dayGanzhi: `${chart.timeInfo.pillars.month.text}月 ${chart.timeInfo.pillars.day.text}日`
+      dayGanzhi: `${chart.timeInfo.pillars.month.text}月 ${chart.timeInfo.pillars.day.text}日`,
+      cloudSync: { state: 'pending' }
     };
     state.history.unshift(entry);
     saveHistory();
+  }
+
+  function updateHistoryCloudStatus(chartId, cloudSync) {
+    const item = state.history.find((h) => h.id === chartId);
+    if (item) {
+      item.cloudSync = cloudSync;
+      saveHistory();
+    }
   }
 
   function renderHistoryList() {
@@ -770,6 +863,7 @@
       if (!keyword) return true;
       return (
         (item.question || '').toLowerCase().includes(keyword) ||
+        (item.divinationType || '').toLowerCase().includes(keyword) ||
         (item.summaryHex || '').toLowerCase().includes(keyword) ||
         (item.dayGanzhi || '').toLowerCase().includes(keyword)
       );
@@ -785,18 +879,241 @@
         const dtStr = item.timeInfo && item.timeInfo.datetime
           ? Cal.formatShortDateTime(item.timeInfo.datetime)
           : '';
+        const isSynced = item.cloudSync && item.cloudSync.state === 'uploaded';
+        const cloudBadge = isSynced
+          ? `<span class="hi-cloud-tag is-synced">☁️ 已歸檔</span>`
+          : `<span class="hi-cloud-tag is-local">待同步</span>`;
+        const typeLabel = item.divinationType ? `[${escapeHtml(item.divinationType)}] ` : '';
         return `
           <div class="history-item" data-history-id="${escapeHtml(item.id)}">
             <div class="hi-top">
-              <span class="hi-hex">${escapeHtml(item.summaryHex)}</span>
+              <span class="hi-hex">${escapeHtml(item.summaryHex)}${cloudBadge}</span>
               <button type="button" class="hi-del" data-delete-id="${escapeHtml(item.id)}" title="刪除此筆紀錄">刪除</button>
             </div>
-            <div class="hi-q">${escapeHtml(item.question || '（未填寫問題）')}</div>
+            <div class="hi-q">${typeLabel}${escapeHtml(item.question || '（未填寫問題）')}</div>
             <div class="hi-meta">${escapeHtml(dtStr)} ｜ ${escapeHtml(item.dayGanzhi)} ｜ ${escapeHtml(item.methodLabel)}</div>
           </div>
         `;
       })
       .join('');
+  }
+
+  /* ------------------------------------------------------------------------
+     Google 雲端硬碟自動歸檔控制與設定視窗
+     ------------------------------------------------------------------------ */
+  function updateCloudNavIndicator() {
+    const cfg = Cloud.loadConfig();
+    const ok = Cloud.isConfigured(cfg);
+    el.cloudNavDot.classList.toggle('is-connected', ok);
+    el.cloudNavLabel.textContent = ok
+      ? (cfg.autoUpload ? '☁️ 雲端自動歸檔中' : '☁️ 雲端已連結')
+      : '☁️ 連結雲端硬碟';
+  }
+
+  function renderCloudSyncBar(status, chart) {
+    const cfg = Cloud.loadConfig();
+    const folderName = cfg.folderName || Cloud.DEFAULT_FOLDER_NAME;
+    const fn = chart ? chart.markdownFilename : '[日期]_文王六爻_[占卜類型].md';
+    el.cloudSyncBar.className = 'cloud-sync-bar';
+
+    if (status.state === 'uploading') {
+      el.cloudSyncBar.classList.add('is-uploading');
+      el.cloudSyncIcon.textContent = '⏳';
+      el.cloudSyncTitle.textContent = `正在自動上傳至 Google 雲端硬碟「${folderName}」…`;
+      el.cloudSyncSub.textContent = `檔案名稱：${fn}`;
+      el.cloudSyncActions.innerHTML = '';
+      return;
+    }
+
+    if (status.state === 'uploaded') {
+      el.cloudSyncBar.classList.add('is-success');
+      el.cloudSyncIcon.textContent = '✅';
+      el.cloudSyncTitle.textContent = `已自動歸檔至 Google 雲端硬碟「${status.folderName || folderName}」`;
+      el.cloudSyncSub.textContent = `檔名：${status.fileName || fn}（含純文字盤面＋卦象詳解與經文）`;
+      const openLink = status.fileUrl
+        ? `<a href="${escapeHtml(status.fileUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">開啟雲端檔案 ↗</a>`
+        : `<a href="${escapeHtml(Cloud.DEFAULT_FOLDER_URL)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">開啟雲端資料夾 ↗</a>`;
+      el.cloudSyncActions.innerHTML = `${openLink}`;
+      return;
+    }
+
+    if (status.state === 'error') {
+      el.cloudSyncBar.classList.add('is-error');
+      el.cloudSyncIcon.textContent = '⚠️';
+      el.cloudSyncTitle.textContent = '雲端自動上傳未完成';
+      el.cloudSyncSub.textContent = `${status.error || '請檢查網路或雲端設定'}（檔案：${fn}）`;
+      el.cloudSyncActions.innerHTML = `
+        <button type="button" class="btn btn-primary btn-sm" data-cloud-action="retry">🔄 重新上傳</button>
+        <button type="button" class="btn btn-outline btn-sm" data-cloud-action="config">⚙️ 檢查設定</button>
+      `;
+      return;
+    }
+
+    if (status.state === 'unconfigured') {
+      el.cloudSyncBar.classList.add('is-warn');
+      el.cloudSyncIcon.textContent = '☁️';
+      el.cloudSyncTitle.textContent = `尚未連結 Google 雲端硬碟自動上傳（目標資料夾：${folderName}）`;
+      el.cloudSyncSub.textContent = `已備妥 Markdown 檔：${fn} — 完成 30 秒設定後即可每次占卜自動上傳`;
+      el.cloudSyncActions.innerHTML = `
+        <button type="button" class="btn btn-primary btn-sm" data-cloud-action="config">⚙️ 連結雲端硬碟</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-cloud-action="download">⬇️ 下載 .md</button>
+      `;
+      return;
+    }
+
+    // preview / idle / manual mode
+    el.cloudSyncIcon.textContent = '📄';
+    el.cloudSyncTitle.textContent =
+      status.state === 'preview'
+        ? `範例盤面（可手動上傳或下載至「${folderName}」）`
+        : `Markdown 歸檔已備妥（目標資料夾：${folderName}）`;
+    el.cloudSyncSub.textContent = `檔名：${fn}`;
+    el.cloudSyncActions.innerHTML = `
+      <button type="button" class="btn btn-secondary btn-sm" data-cloud-action="retry">☁️ 上傳至雲端硬碟</button>
+      <button type="button" class="btn btn-outline btn-sm" data-cloud-action="download">⬇️ 下載 .md</button>
+    `;
+  }
+
+  async function uploadChartToDrive(chart, { openModalIfUnconfigured = false } = {}) {
+    if (!chart) return;
+    const cfg = Cloud.loadConfig();
+    if (!Cloud.isConfigured(cfg)) {
+      renderCloudSyncBar({ state: 'unconfigured' }, chart);
+      if (openModalIfUnconfigured) {
+        openCloudModal();
+        showToast('請先完成 Google 雲端硬碟連線設定（約 30 秒）');
+      }
+      return false;
+    }
+
+    renderCloudSyncBar({ state: 'uploading' }, chart);
+    try {
+      const res = await Cloud.uploadChartMarkdown(chart, cfg);
+      const syncMeta = {
+        state: 'uploaded',
+        fileName: res.fileName || chart.markdownFilename,
+        fileId: res.fileId || '',
+        fileUrl: res.fileUrl || '',
+        folderName: res.folderName || cfg.folderName,
+        uploadedAt: new Date().toISOString()
+      };
+      updateHistoryCloudStatus(chart.id, syncMeta);
+      if (state.currentChart && state.currentChart.id === chart.id) {
+        renderCloudSyncBar(syncMeta, chart);
+      }
+      showToast(`☁️ 已自動歸檔至雲端硬碟：${syncMeta.fileName}`);
+      return true;
+    } catch (err) {
+      const errMeta = {
+        state: 'error',
+        error: err && err.message ? err.message : String(err)
+      };
+      updateHistoryCloudStatus(chart.id, errMeta);
+      if (state.currentChart && state.currentChart.id === chart.id) {
+        renderCloudSyncBar(errMeta, chart);
+      }
+      showToast('雲端上傳失敗，可點擊「重新上傳」或先下載 .md');
+      return false;
+    }
+  }
+
+  function handlePostDivinationCloudSync(chart) {
+    const cfg = Cloud.loadConfig();
+    if (!Cloud.isConfigured(cfg)) {
+      renderCloudSyncBar({ state: 'unconfigured' }, chart);
+      return;
+    }
+    if (!cfg.autoUpload) {
+      renderCloudSyncBar({ state: 'idle' }, chart);
+      return;
+    }
+    uploadChartToDrive(chart, { openModalIfUnconfigured: false });
+  }
+
+  async function syncAllUnsyncedHistory() {
+    const cfg = Cloud.loadConfig();
+    if (!Cloud.isConfigured(cfg)) {
+      closeHistoryDrawer();
+      openCloudModal();
+      showToast('請先完成 Google 雲端硬碟設定，再進行補傳');
+      return;
+    }
+
+    const targets = state.history.filter((h) => !h.cloudSync || h.cloudSync.state !== 'uploaded');
+    if (!targets.length) {
+      showToast('所有歷史卦例皆已同步至雲端硬碟！');
+      return;
+    }
+
+    showToast(`正在補傳 ${targets.length} 筆未同步卦例至雲端硬碟…`);
+    let successCount = 0;
+    for (const item of targets) {
+      try {
+        const rebuilt = Engine.buildChart({
+          lineValues: item.lineValues,
+          question: item.question,
+          divinationType: item.divinationType || '綜合運勢',
+          gender: item.gender,
+          querent: item.querent,
+          methodLabel: item.methodLabel,
+          timeInfo: item.timeInfo,
+          settings: item.settings
+        });
+        const res = await Cloud.uploadChartMarkdown(rebuilt, cfg);
+        item.cloudSync = {
+          state: 'uploaded',
+          fileName: res.fileName || rebuilt.markdownFilename,
+          fileId: res.fileId || '',
+          fileUrl: res.fileUrl || '',
+          folderName: res.folderName || cfg.folderName,
+          uploadedAt: new Date().toISOString()
+        };
+        successCount += 1;
+      } catch (err) {
+        item.cloudSync = {
+          state: 'error',
+          error: err && err.message ? err.message : String(err)
+        };
+      }
+    }
+    saveHistory();
+    showToast(`補傳完成：成功 ${successCount} / ${targets.length} 筆`);
+  }
+
+  function setCloudModalMode(mode) {
+    state.cloudModalMode = mode;
+    document.querySelectorAll('[data-cloud-mode]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.cloudMode === mode);
+    });
+    el.cloudPaneAppsScript.classList.toggle('hidden', mode !== 'appsScript');
+    el.cloudPaneOAuth.classList.toggle('hidden', mode !== 'oauth');
+  }
+
+  function openCloudModal() {
+    const cfg = Cloud.loadConfig();
+    el.chkAutoUploadDrive.checked = cfg.autoUpload !== false;
+    el.inputAppsScriptUrl.value = cfg.appsScriptUrl || '';
+    el.inputFolderName.value = cfg.folderName || Cloud.DEFAULT_FOLDER_NAME;
+    el.inputSecretToken.value = cfg.secretToken || '';
+    el.inputOAuthClientId.value = cfg.oauthClientId || '';
+    setCloudModalMode(cfg.mode || 'appsScript');
+    el.cloudTestResult.classList.add('hidden');
+    el.cloudModal.classList.remove('hidden');
+  }
+
+  function closeCloudModal() {
+    el.cloudModal.classList.add('hidden');
+  }
+
+  function readCloudFormConfig() {
+    return {
+      mode: state.cloudModalMode,
+      autoUpload: el.chkAutoUploadDrive.checked,
+      appsScriptUrl: el.inputAppsScriptUrl.value.trim(),
+      folderName: el.inputFolderName.value.trim() || Cloud.DEFAULT_FOLDER_NAME,
+      secretToken: el.inputSecretToken.value.trim(),
+      oauthClientId: el.inputOAuthClientId.value.trim()
+    };
   }
 
   function openHistoryDrawer() {
@@ -835,24 +1152,45 @@
       applyTheme(cur === 'paper' ? 'ink' : 'paper');
     });
 
-    // 問題範本點擊與即時範圍檢查
-    el.questionInput.addEventListener('input', updateScopeChecker);
+    // 問題範本點擊、即時範圍檢查與占卜類型智慧對應
+    el.questionInput.addEventListener('input', () => {
+      updateScopeChecker();
+      inferDivinationTypeFromQuestion(el.questionInput.value.trim());
+    });
     document.querySelectorAll('.quick-prompts .chip').forEach((btn) => {
       btn.addEventListener('click', () => {
         el.questionInput.value = btn.dataset.template;
+        if (btn.dataset.type) {
+          el.divinationTypeSelect.value = btn.dataset.type;
+          el.divinationTypeCustom.classList.add('hidden');
+          state.userPickedType = false;
+        }
         updateScopeChecker();
+        updateFilenamePreview();
         el.questionInput.focus();
       });
     });
 
-    // 起卦時間模式切換
-    document.querySelectorAll('.segmented .seg-btn').forEach((btn) => {
+    // 占卜類型選擇與自訂輸入
+    el.divinationTypeSelect.addEventListener('change', () => {
+      state.userPickedType = true;
+      const isCustom = el.divinationTypeSelect.value === '__custom__';
+      el.divinationTypeCustom.classList.toggle('hidden', !isCustom);
+      if (isCustom) el.divinationTypeCustom.focus();
+      updateFilenamePreview();
+    });
+    el.divinationTypeCustom.addEventListener('input', updateFilenamePreview);
+    el.customDate.addEventListener('change', updateFilenamePreview);
+
+    // 起卦時間模式切換（限定 data-time-mode，避免與雲端設定彈窗衝突）
+    document.querySelectorAll('[data-time-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.segmented .seg-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('[data-time-mode]').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         state.timeMode = btn.dataset.timeMode;
         el.customTimePanel.classList.toggle('hidden', state.timeMode !== 'custom');
         el.manualGanzhiPanel.classList.toggle('hidden', state.timeMode !== 'ganzhi');
+        updateFilenamePreview();
       });
     });
 
@@ -1040,7 +1378,7 @@
       });
     });
 
-    // 複製與列印
+    // 複製、下載 Markdown、上傳雲端與列印
     const copyTextHandler = () => {
       if (!state.currentChart) return;
       copyToClipboard(state.currentChart.textOutput, '已複製 DestinyNet 標準純文字盤面！');
@@ -1049,18 +1387,92 @@
       if (!state.currentChart) return;
       copyToClipboard(state.currentChart.aiPromptOutput, '已複製 AI 專業解卦提示詞與完整盤面！');
     };
+    const downloadMdHandler = () => {
+      if (!state.currentChart) return;
+      Cloud.downloadMarkdownFile(
+        state.currentChart.markdownFilename,
+        state.currentChart.markdownOutput
+      );
+      showToast(`已下載 ${state.currentChart.markdownFilename}`);
+    };
 
     el.btnCopyText.addEventListener('click', copyTextHandler);
     el.btnCopyText2.addEventListener('click', copyTextHandler);
     el.btnCopyAIPrompt.addEventListener('click', copyAIPromptHandler);
     el.btnCopyAIPrompt2.addEventListener('click', copyAIPromptHandler);
+    el.btnCopyMd.addEventListener('click', () => {
+      if (!state.currentChart) return;
+      copyToClipboard(state.currentChart.markdownOutput, '已複製完整 Markdown 歸檔內容！');
+    });
+    el.btnDownloadMd.addEventListener('click', downloadMdHandler);
+    el.btnDownloadMd2.addEventListener('click', downloadMdHandler);
+    el.btnUploadDriveNow.addEventListener('click', () => {
+      if (!state.currentChart) return;
+      uploadChartToDrive(state.currentChart, { openModalIfUnconfigured: true });
+    });
     el.btnPrintChart.addEventListener('click', () => window.print());
+
+    // 雲端狀態列快捷按鈕
+    el.cloudSyncActions.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-cloud-action]');
+      if (!btn) return;
+      const action = btn.dataset.cloudAction;
+      if (action === 'config') openCloudModal();
+      else if (action === 'download') downloadMdHandler();
+      else if (action === 'retry' && state.currentChart) {
+        uploadChartToDrive(state.currentChart, { openModalIfUnconfigured: true });
+      }
+    });
+
+    // 雲端設定視窗事件
+    el.btnOpenCloudModal.addEventListener('click', openCloudModal);
+    el.btnCloseCloudModal.addEventListener('click', closeCloudModal);
+    el.btnCancelCloudModal.addEventListener('click', closeCloudModal);
+    el.cloudModalBackdrop.addEventListener('click', closeCloudModal);
+
+    document.querySelectorAll('[data-cloud-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => setCloudModalMode(btn.dataset.cloudMode));
+    });
+
+    el.btnCopyGasCode.addEventListener('click', () => {
+      copyToClipboard(Cloud.APPS_SCRIPT_TEMPLATE, '已複製 Google Apps Script 程式碼！請前往 script.google.com 貼上部署');
+    });
+
+    el.btnTestCloudConn.addEventListener('click', async () => {
+      const draftCfg = readCloudFormConfig();
+      el.cloudTestResult.className = 'cloud-test-result';
+      el.cloudTestResult.textContent = '⏳ 正在測試連線與資料夾權限…';
+      el.cloudTestResult.classList.remove('hidden');
+      try {
+        const res = await Cloud.testConnection(draftCfg);
+        el.cloudTestResult.className = 'cloud-test-result is-ok';
+        el.cloudTestResult.textContent = `✅ 連線成功！已鎖定雲端硬碟資料夾「${res.folderName}」`;
+      } catch (err) {
+        el.cloudTestResult.className = 'cloud-test-result is-err';
+        el.cloudTestResult.textContent = `⚠️ 連線失敗：${err && err.message ? err.message : String(err)}`;
+      }
+    });
+
+    el.btnSaveCloudConfig.addEventListener('click', () => {
+      const saved = Cloud.saveConfig(readCloudFormConfig());
+      updateCloudNavIndicator();
+      closeCloudModal();
+      showToast('已儲存 Google 雲端硬碟自動歸檔設定！');
+      // 若畫面上已有尚未上傳的盤面且已設定完成，立即協助補傳
+      if (state.currentChart && Cloud.isConfigured(saved) && saved.autoUpload) {
+        const hist = state.history.find((h) => h.id === state.currentChart.id);
+        if (!hist || !hist.cloudSync || hist.cloudSync.state !== 'uploaded') {
+          uploadChartToDrive(state.currentChart, { openModalIfUnconfigured: false });
+        }
+      }
+    });
 
     // 歷史抽屜
     el.btnToggleHistory.addEventListener('click', openHistoryDrawer);
     el.btnCloseHistory.addEventListener('click', closeHistoryDrawer);
     el.drawerBackdrop.addEventListener('click', closeHistoryDrawer);
     el.historySearch.addEventListener('input', renderHistoryList);
+    el.btnSyncAllUnsynced.addEventListener('click', syncAllUnsyncedHistory);
 
     el.historyList.addEventListener('click', (e) => {
       const delBtn = e.target.closest('[data-delete-id]');
@@ -1080,19 +1492,35 @@
       el.questionInput.value = entry.question || '';
       el.genderSelect.value = entry.gender || '未指定';
       el.querentInput.value = entry.querent || '';
+      if (entry.divinationType) {
+        const hasOpt = Array.from(el.divinationTypeSelect.options).some(
+          (o) => o.value === entry.divinationType
+        );
+        if (hasOpt) {
+          el.divinationTypeSelect.value = entry.divinationType;
+          el.divinationTypeCustom.classList.add('hidden');
+        } else {
+          el.divinationTypeSelect.value = '__custom__';
+          el.divinationTypeCustom.value = entry.divinationType;
+          el.divinationTypeCustom.classList.remove('hidden');
+        }
+      }
       if (entry.settings) {
         el.naJiaSelect.value = entry.settings.naJiaSystem || 'jingfang';
         el.fuShenSelect.value = entry.settings.fuShenSystem || 'bushizhengzong';
         el.ziRolloverSelect.value = entry.settings.ziHourRollover || '23';
       }
       updateScopeChecker();
+      updateFilenamePreview();
       updateParamVerificationBanner();
 
       executeDivination({
         lineValues: entry.lineValues,
         methodLabel: entry.methodLabel,
         overrideTimeInfo: entry.timeInfo,
-        saveToHistory: false
+        overrideDivinationType: entry.divinationType || '綜合運勢',
+        saveToHistory: false,
+        existingCloudStatus: entry.cloudSync || { state: 'idle' }
       });
       closeHistoryDrawer();
       showToast(`已載入歷史卦例：${entry.summaryHex}`);
@@ -1134,6 +1562,8 @@
     initSelectors();
     updateParamVerificationBanner();
     updateScopeChecker();
+    updateFilenamePreview();
+    updateCloudNavIndicator();
     updateLiveGanzhi();
     updateStepPips();
     loadHistory();

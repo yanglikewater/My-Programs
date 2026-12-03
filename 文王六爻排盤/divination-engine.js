@@ -549,6 +549,7 @@
       id: 'wwg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
       createdAt: new Date().toISOString(),
       question: (input.question || '').trim(),
+      divinationType: (input.divinationType || '綜合運勢').trim() || '綜合運勢',
       gender: input.gender || '未指定',
       querent: (input.querent || '').trim(),
       methodLabel: input.methodLabel || '電腦起卦',
@@ -576,6 +577,8 @@
 
     chart.textOutput = formatDestinyNetText(chart);
     chart.aiPromptOutput = formatAIPrompt(chart);
+    chart.markdownFilename = buildMarkdownFilename(chart);
+    chart.markdownOutput = formatMarkdownDocument(chart);
     return chart;
   }
 
@@ -615,6 +618,7 @@
       lines.push(`問事：${chart.question}`);
     }
     const metaParts = [];
+    if (chart.divinationType) metaParts.push(`占卜類型：${chart.divinationType}`);
     if (chart.querent) metaParts.push(`占者：${chart.querent}`);
     if (chart.gender && chart.gender !== '未指定') metaParts.push(`性別：${chart.gender}`);
     metaParts.push(`起卦方式：${chart.methodLabel}`);
@@ -705,6 +709,173 @@
   }
 
   /**
+   * 產生標準 Markdown 檔名：[日期]_文王六爻_[占卜類型].md
+   */
+  function buildMarkdownFilename(chart) {
+    const dt = (chart.timeInfo && chart.timeInfo.datetime) || Cal.getTaiwanNow();
+    const pad = (n) => String(n).padStart(2, '0');
+    const dateStr = `${dt.year}-${pad(dt.month)}-${pad(dt.day)}`;
+    const safeType = (chart.divinationType || '綜合運勢')
+      .replace(/[\\/:*?"<>|\s]+/g, '')
+      .slice(0, 20) || '綜合運勢';
+    return `${dateStr}_文王六爻_${safeType}.md`;
+  }
+
+  /**
+   * 產生完整 Markdown 歸檔內容：「純文字盤面」+「卦象詳解與經文」
+   */
+  function formatMarkdownDocument(chart) {
+    const dt = (chart.timeInfo && chart.timeInfo.datetime) || Cal.getTaiwanNow();
+    const p = chart.timeInfo.pillars;
+    const ss = chart.timeInfo.shenSha;
+    const naJiaName =
+      chart.settings.naJiaSystem === 'jingfang'
+        ? '京房易之納甲法'
+        : '京房易之乾卦自午起';
+    const fuShenName =
+      chart.settings.fuShenSystem === 'bushizhengzong'
+        ? '王洪緒之《卜筮正宗》'
+        : '京房之《京房易卦》';
+
+    const hexSummary = chart.hasMoving
+      ? `${chart.mainHex.name}（${chart.mainHex.palaceFullLabel}） 之 ${chart.changedHex.name}（${chart.changedHex.palaceFullLabel}）`
+      : `${chart.mainHex.name}（${chart.mainHex.palaceFullLabel}・六爻安靜）`;
+
+    const timeDesc = chart.timeInfo.isManualGanzhi
+      ? '手動指定干支起盤'
+      : `${Cal.formatTwDateTime(dt)}（節氣：${chart.timeInfo.solarTerm.current.name}後）`;
+
+    const md = [];
+    md.push(`# 文王六爻占卜紀錄｜${chart.divinationType}`);
+    md.push('');
+    md.push('| 項目 | 內容 |');
+    md.push('| :--- | :--- |');
+    md.push(`| **占卜類型** | ${chart.divinationType} |`);
+    md.push(`| **問事內容** | ${chart.question || '（未填寫具體問題）'} |`);
+    md.push(`| **起卦時間** | ${timeDesc} |`);
+    md.push(`| **四柱干支** | ${p.year.text}年 ${p.month.text}月 ${p.day.text}日 ${p.hour.text}時（${ss.kongWang.xunName}${ss.kongWang.text}空） |`);
+    md.push(`| **占得卦象** | ${hexSummary} |`);
+    if (chart.querent || (chart.gender && chart.gender !== '未指定')) {
+      const qInfo = [chart.querent ? `占者：${chart.querent}` : '', chart.gender && chart.gender !== '未指定' ? `性別：${chart.gender}` : '']
+        .filter(Boolean)
+        .join('　');
+      md.push(`| **問事者** | ${qInfo} |`);
+    }
+    md.push(`| **起卦方式** | ${chart.methodLabel} |`);
+    md.push(`| **系統參數** | 納甲：${naJiaName} ／ 伏神：${fuShenName} |`);
+    md.push('');
+
+    // 第一大部分：純文字盤面
+    md.push('## 一、純文字盤面（DestinyNet 標準格式）');
+    md.push('');
+    md.push('```text');
+    md.push(chart.textOutput);
+    md.push('```');
+    md.push('');
+
+    // 第二大部分：卦象詳解與經文
+    md.push('## 二、卦象詳解與經文');
+    md.push('');
+
+    // 2.1 本卦與變卦經文
+    md.push(`### 1. 本卦：${chart.mainHex.symbol} ${chart.mainHex.name}（${chart.mainHex.palaceFullLabel}）`);
+    md.push('');
+    md.push(`- **卦象結構**：上${chart.mainHex.upperTrigram.name}（${chart.mainHex.upperTrigram.nature}）下${chart.mainHex.lowerTrigram.name}（${chart.mainHex.lowerTrigram.nature}）｜世在${LINE_NAMES[chart.mainHex.shiLine - 1]}、應在${LINE_NAMES[chart.mainHex.yingLine - 1]}`);
+    if (chart.patterns.tags.length) {
+      md.push(`- **卦象格局**：${chart.patterns.tags.join('、')}`);
+    }
+    md.push(`- **卦辭**：${chart.mainHex.guaCi}`);
+    md.push(`- **象曰**：${chart.mainHex.xiangYue}`);
+    md.push('');
+
+    if (chart.hasMoving) {
+      md.push(`### 2. 變卦：${chart.changedHex.symbol} ${chart.changedHex.name}（${chart.changedHex.palaceFullLabel}）`);
+      md.push('');
+      md.push(`- **卦象結構**：上${chart.changedHex.upperTrigram.name}（${chart.changedHex.upperTrigram.nature}）下${chart.changedHex.lowerTrigram.name}（${chart.changedHex.lowerTrigram.nature}）｜變爻六親依本卦「${chart.mainHex.palaceName}${chart.mainHex.palaceElement}宮」論定`);
+      md.push(`- **卦辭**：${chart.changedHex.guaCi}`);
+      md.push(`- **象曰**：${chart.changedHex.xiangYue}`);
+    } else {
+      md.push('### 2. 變卦狀態：六爻安靜（無變卦）');
+      md.push('');
+      md.push('- 本卦六爻皆為少陽或少陰，無發動之爻；傳統斷法主以本卦之世應、用神、月建、日辰、暗動與旬空論斷吉凶趨勢。');
+    }
+    md.push('');
+
+    // 2.3 伏神與飛伏分析
+    md.push(`### 3. 伏神與飛伏分析（${fuShenName}）`);
+    md.push('');
+    const fuLines = [];
+    for (let i = 5; i >= 0; i--) {
+      const f = chart.fuShenByLine[i];
+      if (f) {
+        const fly = chart.mainLines[i];
+        fuLines.push(
+          `- **${f.liuQin}${f.stem}${f.branch}${f.element}** 伏於 ${LINE_NAMES[i]}（飛神：${fly.liuQin}${fly.stem}${fly.branch}${fly.element}）之下 — ${f.flyRelation}`
+        );
+      }
+    }
+    if (fuLines.length) {
+      md.push(`- 本卦缺六親：**${chart.missingLiuQin.join('、') || '無（對宮參照）'}**`);
+      md.push(...fuLines);
+    } else {
+      md.push('- 本卦「父母、兄弟、子孫、妻財、官鬼」**五親俱全**，無不上卦之用神，故不須另尋伏神。');
+    }
+    md.push('');
+
+    // 2.4 動爻變化與月卦身
+    md.push('### 4. 動爻變化與月卦身');
+    md.push('');
+    md.push(
+      `- **月卦身**：${chart.guaShen.text}（${chart.guaShen.isYangShi ? '陽世從子起' : '陰世從午起'}，${chart.guaShen.presentLines.length ? '現於' + chart.guaShen.presentLines.join('、') : '卦中不現'}）`
+    );
+    if (chart.movingIndices.length) {
+      for (const idx of chart.movingIndices) {
+        const m = chart.mainLines[idx];
+        const c = chart.changedLines[idx];
+        const notes = c.changeNotes.length ? `（${c.changeNotes.join('、')}）` : '';
+        md.push(
+          `- **${LINE_NAMES[idx]}**（${m.value === 9 ? '老陽 ○' : '老陰 ×'}）：${m.liuQin}${m.stem}${m.branch}${m.element} → 化出 **${c.liuQin}${c.stem}${c.branch}${c.element}**${notes}`
+        );
+      }
+    } else {
+      md.push('- 本卦無動爻，請著重檢視靜爻之月令旺衰、旬空、月破與日沖暗動。');
+    }
+    md.push('');
+
+    // 2.5 各爻月令旺衰、空破與神煞速查表
+    md.push('### 5. 六爻月令旺衰、空破與神煞速查表');
+    md.push('');
+    md.push('| 爻位 | 六獸 | 伏神 | 本卦六親干支 | 世應 | 動變 | 月令旺衰 | 狀態與神煞 |');
+    md.push('| :---: | :---: | :--- | :--- | :---: | :--- | :---: | :--- |');
+    for (let i = 5; i >= 0; i--) {
+      const m = chart.mainLines[i];
+      const c = chart.changedLines[i];
+      const f = chart.fuShenByLine[i];
+      const fuCol = f ? `${f.liuQin}${f.stem}${f.branch}${f.element}` : '—';
+      const movCol = m.isMoving
+        ? `${m.movingSymbol} → ${c.liuQin}${c.stem}${c.branch}${c.element}${c.changeNotes.length ? '（' + c.changeNotes.join('、') + '）' : ''}`
+        : '靜';
+      const statusParts = [];
+      if (m.isKong) statusParts.push('旬空');
+      if (m.isYuePo) statusParts.push('月破');
+      if (m.riChongType) statusParts.push(m.riChongType);
+      if (m.isLinYue) statusParts.push('臨月');
+      else if (m.isYueHe) statusParts.push('月合');
+      if (m.isLinRi) statusParts.push('臨日');
+      else if (m.isRiHe) statusParts.push('日合');
+      if (m.lineShenSha.length) statusParts.push('帶' + m.lineShenSha.join('、'));
+      md.push(
+        `| ${LINE_NAMES[i]} | ${m.liuShou} | ${fuCol} | ${m.liuQin} ${m.stem}${m.branch}${m.element} | ${m.shiYingLabel || '—'} | ${movCol} | ${m.monthStrength} | ${statusParts.join('、') || '—'} |`
+      );
+    }
+    md.push('');
+    md.push('---');
+    md.push(`*由「文王六爻排盤系統」自動歸檔產生（檔名：\`${chart.markdownFilename}\`）*`);
+
+    return md.join('\n');
+  }
+
+  /**
    * 產生適合交由 AI 或老師解卦的標準提問格式
    */
   function formatAIPrompt(chart) {
@@ -735,6 +906,8 @@
     numberDivinate,
     buildChart,
     formatDestinyNetText,
+    buildMarkdownFilename,
+    formatMarkdownDocument,
     formatAIPrompt
   };
 })(window);

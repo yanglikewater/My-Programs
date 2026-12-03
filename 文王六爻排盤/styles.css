@@ -1777,6 +1777,308 @@ body::before {
   }
 }
 
+/* --------------------------------------------------------------------------
+   占卜類型檔名預覽與 Google 雲端硬碟自動歸檔樣式
+   -------------------------------------------------------------------------- */
+.cloud-nav-btn {
+  position: relative;
+}
+
+.cloud-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-gold);
+  flex-shrink: 0;
+}
+
+.cloud-dot.is-connected {
+  background: var(--accent-jade);
+  box-shadow: 0 0 0 3px var(--accent-jade-soft);
+}
+
+.filename-preview {
+  margin-top: 6px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.filename-preview code {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.74rem;
+  color: var(--accent-indigo);
+}
+
+/* 盤面頂部雲端歸檔狀態列 */
+.cloud-sync-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  transition: background-color 0.2s, border-color 0.2s;
+}
+
+.cloud-sync-bar.is-uploading {
+  background: var(--accent-indigo-soft);
+  border-color: color-mix(in srgb, var(--accent-indigo) 35%, transparent);
+}
+
+.cloud-sync-bar.is-success {
+  background: var(--accent-jade-soft);
+  border-color: color-mix(in srgb, var(--accent-jade) 35%, transparent);
+}
+
+.cloud-sync-bar.is-warn {
+  background: var(--accent-gold-soft);
+  border-color: color-mix(in srgb, var(--accent-gold) 40%, transparent);
+}
+
+.cloud-sync-bar.is-error {
+  background: var(--accent-red-soft);
+  border-color: var(--accent-red-border);
+}
+
+.cloud-sync-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cloud-sync-icon {
+  font-size: 1.2rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.cloud-sync-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.cloud-sync-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.cloud-sync-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* 歷史列表雲端狀態標籤 */
+.hi-cloud-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  margin-left: 4px;
+}
+
+.hi-cloud-tag.is-synced {
+  background: var(--accent-jade-soft);
+  color: var(--accent-jade);
+}
+
+.hi-cloud-tag.is-local {
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold);
+}
+
+/* 雲端設定彈窗 */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(18, 15, 11, 0.56);
+  backdrop-filter: blur(3px);
+}
+
+.modal-card {
+  position: relative;
+  width: min(640px, 100%);
+  max-height: 90vh;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.modal-header h3 {
+  margin: 0;
+  font-family: 'Noto Serif TC', serif;
+  font-size: 1.08rem;
+}
+
+.modal-sub {
+  margin: 3px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.modal-sub code {
+  background: var(--bg-subtle);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.74rem;
+  color: var(--accent-red);
+}
+
+.modal-body {
+  padding: 16px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.folder-target-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  background: var(--accent-jade-soft);
+  border: 1px solid color-mix(in srgb, var(--accent-jade) 32%, transparent);
+  border-radius: var(--radius-sm);
+}
+
+.ft-label {
+  font-size: 0.72rem;
+  color: var(--accent-jade);
+  font-weight: 600;
+}
+
+.ft-name {
+  font-size: 0.88rem;
+  color: var(--text-main);
+  margin-top: 2px;
+}
+
+.cloud-auto-toggle {
+  padding: 9px 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
+}
+
+.segmented-2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.setup-steps-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.setup-steps-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  font-size: 0.84rem;
+}
+
+.setup-steps-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.setup-ol {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cloud-test-result {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.cloud-test-result.is-ok {
+  background: var(--accent-jade-soft);
+  color: var(--accent-jade);
+  border: 1px solid color-mix(in srgb, var(--accent-jade) 35%, transparent);
+}
+
+.cloud-test-result.is-err {
+  background: var(--accent-red-soft);
+  color: var(--accent-red);
+  border: 1px solid var(--accent-red-border);
+}
+
+.modal-footer {
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.modal-footer-right {
+  display: flex;
+  gap: 8px;
+}
+
 @media (max-width: 680px) {
   .workspace {
     padding: 12px;
@@ -1807,8 +2109,10 @@ body::before {
   .topbar,
   .control-column,
   .chart-actions,
+  .cloud-sync-bar,
   .result-tabs,
   .history-drawer,
+  .modal-overlay,
   .toast,
   .footer {
     display: none !important;

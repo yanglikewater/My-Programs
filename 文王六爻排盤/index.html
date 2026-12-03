@@ -26,6 +26,10 @@
           <span class="dot-live"></span>
           <span id="liveGanzhiText">載入干支曆中…</span>
         </div>
+        <button type="button" class="btn btn-outline btn-sm cloud-nav-btn" id="btnOpenCloudModal" title="設定每次占卜後自動上傳 .md 至 Google 雲端硬碟">
+          <span class="cloud-dot" id="cloudNavDot"></span>
+          <span id="cloudNavLabel">☁️ 雲端硬碟</span>
+        </button>
         <button type="button" class="btn btn-outline btn-sm" id="btnToggleHistory" aria-expanded="false">
           <span>📜 歷史卦例</span>
           <span class="count-badge" id="historyCount">0</span>
@@ -68,11 +72,37 @@
           </div>
           <div class="quick-prompts" aria-label="常見問事範圍範本">
             <span class="quick-label">範本：</span>
-            <button type="button" class="chip" data-template="問未來三個月內，目前申請的轉職機會是否順利錄取？">工作轉職</button>
-            <button type="button" class="chip" data-template="問未來半年內，與目前對象的感情發展與穩定度如何？">感情發展</button>
-            <button type="button" class="chip" data-template="問未來三個月內，執行此項投資／合作案是否有利可圖？">財運合作</button>
-            <button type="button" class="chip" data-template="問本次重要考試／面試結果是否順利通過？">考試學業</button>
-            <button type="button" class="chip" data-template="問此健康狀況近期就醫治療後，恢復進展如何？">健康醫療</button>
+            <button type="button" class="chip" data-type="事業工作" data-template="問未來三個月內，目前申請的轉職機會是否順利錄取？">工作轉職</button>
+            <button type="button" class="chip" data-type="感情婚姻" data-template="問未來半年內，與目前對象的感情發展與穩定度如何？">感情發展</button>
+            <button type="button" class="chip" data-type="財運投資" data-template="問未來三個月內，執行此項投資／合作案是否有利可圖？">財運合作</button>
+            <button type="button" class="chip" data-type="考試學業" data-template="問本次重要考試／面試結果是否順利通過？">考試學業</button>
+            <button type="button" class="chip" data-type="健康醫療" data-template="問此健康狀況近期就醫治療後，恢復進展如何？">健康醫療</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="divinationTypeSelect" class="form-label">
+            占卜類型 <span class="label-note">（用於雲端自動歸檔檔名）</span>
+          </label>
+          <div class="form-row-2">
+            <select id="divinationTypeSelect" class="select">
+              <option value="事業工作">事業工作</option>
+              <option value="感情婚姻">感情婚姻</option>
+              <option value="財運投資">財運投資</option>
+              <option value="考試學業">考試學業</option>
+              <option value="健康醫療">健康醫療</option>
+              <option value="合作簽約">合作簽約</option>
+              <option value="家宅風水">家宅風水</option>
+              <option value="出行遷移">出行遷移</option>
+              <option value="官司訴訟">官司訴訟</option>
+              <option value="失物尋人">失物尋人</option>
+              <option value="綜合運勢" selected>綜合運勢</option>
+              <option value="__custom__">自訂類型…</option>
+            </select>
+            <input type="text" id="divinationTypeCustom" class="input hidden" placeholder="輸入自訂占卜類型…" maxlength="16" />
+          </div>
+          <div class="filename-preview" id="filenamePreview">
+            📄 歸檔檔名：<code id="filenamePreviewText">2026-12-03_文王六爻_綜合運勢.md</code>
           </div>
         </div>
 
@@ -348,10 +378,24 @@
           <div class="chart-top-bar">
             <div class="param-pills" id="chartParamPills"></div>
             <div class="chart-actions">
-              <button type="button" class="btn btn-secondary btn-sm" id="btnCopyText" title="複製 DestinyNet 格式純文字盤面">📋 複製純文字盤</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btnCopyAIPrompt" title="複製含盤面與提問模板的 AI 解卦提示詞">✨ 複製 AI 解卦詞</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnCopyText" title="複製 DestinyNet 格式純文字盤面">📋 純文字盤</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnCopyAIPrompt" title="複製含盤面與提問模板的 AI 解卦提示詞">✨ AI 解卦詞</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnDownloadMd" title="下載 [日期]_文王六爻_[占卜類型].md 檔案">⬇️ 下載 .md</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btnUploadDriveNow" title="立即上傳至 Google 雲端硬碟「文王六爻占卜歷史記錄」">☁️ 上傳雲端</button>
               <button type="button" class="btn btn-outline btn-sm" id="btnPrintChart" title="列印或另存 PDF">🖨 列印</button>
             </div>
+          </div>
+
+          <!-- 雲端硬碟自動歸檔狀態列 -->
+          <div class="cloud-sync-bar" id="cloudSyncBar">
+            <div class="cloud-sync-info">
+              <span class="cloud-sync-icon" id="cloudSyncIcon">☁️</span>
+              <div class="cloud-sync-text">
+                <div class="cloud-sync-title" id="cloudSyncTitle">準備自動歸檔至 Google 雲端硬碟「文王六爻占卜歷史記錄」</div>
+                <div class="cloud-sync-sub" id="cloudSyncSub">檔名格式：[日期]_文王六爻_[占卜類型].md</div>
+              </div>
+            </div>
+            <div class="cloud-sync-actions" id="cloudSyncActions"></div>
           </div>
 
           <div class="question-display" id="chartQuestionBox">
@@ -374,6 +418,7 @@
             <button type="button" class="rtab-btn active" role="tab" data-view="visual">視覺化標準盤面</button>
             <button type="button" class="rtab-btn" role="tab" data-view="text">DestinyNet 純文字盤面</button>
             <button type="button" class="rtab-btn" role="tab" data-view="details">卦象詳解與經文</button>
+            <button type="button" class="rtab-btn" role="tab" data-view="markdown">Markdown 歸檔預覽</button>
           </div>
 
           <!-- 視圖 1：視覺化標準盤面 -->
@@ -422,6 +467,18 @@
           <div class="result-pane" id="view-details">
             <div class="details-grid" id="chartDetailsGrid"></div>
           </div>
+
+          <!-- 視圖 4：Markdown 歸檔預覽（純文字盤面 + 卦象詳解與經文） -->
+          <div class="result-pane" id="view-markdown">
+            <div class="text-toolbar">
+              <span class="text-note">此即自動上傳至雲端硬碟「文王六爻占卜歷史記錄」之完整 Markdown 檔：<strong id="mdPreviewFilename"></strong></span>
+              <div class="text-btns">
+                <button type="button" class="btn btn-primary btn-sm" id="btnCopyMd">📋 複製 Markdown</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnDownloadMd2">⬇️ 下載 .md 檔</button>
+              </div>
+            </div>
+            <pre class="destiny-text-pre" id="markdownPreviewPre"></pre>
+          </div>
         </div>
       </div>
     </section>
@@ -436,15 +493,108 @@
         <button type="button" class="btn btn-ghost btn-sm" id="btnCloseHistory" aria-label="關閉">✕</button>
       </div>
       <div class="drawer-search">
-        <input type="search" id="historySearch" class="input" placeholder="搜尋問題關鍵字或卦名…" />
+        <input type="search" id="historySearch" class="input" placeholder="搜尋問題關鍵字、類型或卦名…" />
       </div>
       <div class="drawer-list" id="historyList"></div>
       <div class="drawer-footer">
-        <button type="button" class="btn btn-outline btn-sm" id="btnExportHistory">匯出 JSON 備份</button>
-        <button type="button" class="btn btn-ghost btn-sm danger-text" id="btnClearHistory">清空全部</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnSyncAllUnsynced" title="將所有尚未上傳至 Google 雲端硬碟的歷史紀錄補傳">☁️ 補傳未同步</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnExportHistory">匯出 JSON</button>
+        <button type="button" class="btn btn-ghost btn-sm danger-text" id="btnClearHistory">清空</button>
       </div>
     </div>
   </aside>
+
+  <!-- Google 雲端硬碟自動歸檔設定視窗 -->
+  <div class="modal-overlay hidden" id="cloudModal" role="dialog" aria-modal="true" aria-labelledby="cloudModalTitle">
+    <div class="modal-backdrop" id="cloudModalBackdrop"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="cloudModalTitle">☁️ Google 雲端硬碟自動歸檔設定</h3>
+          <p class="modal-sub">每次占卜後自動將「純文字盤面＋卦象詳解與經文」存成 <code>[日期]_文王六爻_[占卜類型].md</code></p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCloseCloudModal" aria-label="關閉">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="folder-target-box">
+          <div>
+            <div class="ft-label">目標雲端資料夾（已預先建立於您的 Google 雲端硬碟）</div>
+            <div class="ft-name">📁 我的雲端硬碟 / <strong>文王六爻占卜歷史記錄</strong></div>
+          </div>
+          <a href="https://drive.google.com/drive/folders/1e5wZwzwKAWp1WiQcton9LvqWFxdHnhHZ" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">開啟資料夾 ↗</a>
+        </div>
+
+        <label class="checkbox-row cloud-auto-toggle">
+          <input type="checkbox" id="chkAutoUploadDrive" checked />
+          <span><strong>每次占卜完成後自動上傳 .md 檔至雲端硬碟</strong>（強烈建議開啟）</span>
+        </label>
+
+        <div class="form-group">
+          <label class="form-label">連線方式</label>
+          <div class="segmented segmented-2" role="radiogroup">
+            <button type="button" class="seg-btn active" data-cloud-mode="appsScript">Apps Script 接收端（推薦・免登入）</button>
+            <button type="button" class="seg-btn" data-cloud-mode="oauth">OAuth 2.0 直連 Drive API</button>
+          </div>
+        </div>
+
+        <!-- 模式一：Apps Script（推薦） -->
+        <div id="cloudPaneAppsScript">
+          <div class="setup-steps-card">
+            <div class="setup-steps-head">
+              <strong>30 秒一次設定步驟（永久免重登）</strong>
+              <div class="setup-steps-btns">
+                <button type="button" class="btn btn-secondary btn-sm" id="btnCopyGasCode">📋 複製腳本程式碼</button>
+                <a href="https://script.google.com/home/start" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">開啟 Apps Script ↗</a>
+              </div>
+            </div>
+            <ol class="setup-ol">
+              <li>點上方「<strong>複製腳本程式碼</strong>」，並前往 <strong>Google Apps Script</strong> 建立「新專案」貼上儲存。</li>
+              <li>點右上角「<strong>部署 → 新增部署作業</strong>」，類型選「<strong>網頁應用程式</strong>」、執行身分選「<strong>我</strong>」、誰可以存取選「<strong>所有人</strong>」並完成授權。</li>
+              <li>複製部署完成後的「<strong>網頁應用程式網址（結尾為 /exec）</strong>」貼到下方欄位即大功告成！</li>
+            </ol>
+          </div>
+
+          <div class="form-group">
+            <label for="inputAppsScriptUrl" class="form-label">Apps Script 網頁應用程式網址</label>
+            <input type="url" id="inputAppsScriptUrl" class="input" placeholder="https://script.google.com/macros/s/AKfycb.../exec" />
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="inputFolderName" class="form-label">目標資料夾名稱</label>
+              <input type="text" id="inputFolderName" class="input" value="文王六爻占卜歷史記錄" />
+            </div>
+            <div class="form-group">
+              <label for="inputSecretToken" class="form-label">個人安全密鑰 <span class="label-note">（選填，對應腳本 SECRET_TOKEN）</span></label>
+              <input type="password" id="inputSecretToken" class="input" placeholder="未設定則留空" autocomplete="off" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 模式二：OAuth 2.0 直連 -->
+        <div id="cloudPaneOAuth" class="hidden">
+          <p class="method-desc">
+            若您已在 Google Cloud Console 建立 OAuth 2.0 網頁用戶端 ID（需將 <code>https://yanglikewater.github.io</code> 加入已授權的 JavaScript 來源並啟用 Google Drive API），可直接填入 Client ID 透過瀏覽器授權上傳：
+          </p>
+          <div class="form-group">
+            <label for="inputOAuthClientId" class="form-label">Google OAuth 2.0 用戶端 ID (Client ID)</label>
+            <input type="text" id="inputOAuthClientId" class="input" placeholder="1234567890-xxxx.apps.googleusercontent.com" />
+          </div>
+        </div>
+
+        <div class="cloud-test-result hidden" id="cloudTestResult"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btnTestCloudConn">🔌 測試連線</button>
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-ghost" id="btnCancelCloudModal">取消</button>
+          <button type="button" class="btn btn-primary" id="btnSaveCloudConfig">💾 儲存設定</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Toast 通知 -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -452,13 +602,14 @@
   <!-- 頁尾 -->
   <footer class="footer">
     <p>
-      文王六爻排盤系統 · 遵循京房易之納甲法與清代王洪緒《卜筮正宗》伏神規範 · 天文節氣精確換月 · 純本機運算不外傳問事隱私
+      文王六爻排盤系統 · 遵循京房易之納甲法與清代王洪緒《卜筮正宗》伏神規範 · 天文節氣精確換月 · 支援 Google 雲端硬碟自動歸檔
     </p>
   </footer>
 
   <script src="calendar.js"></script>
   <script src="iching-data.js"></script>
   <script src="divination-engine.js"></script>
+  <script src="cloud-sync.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
