@@ -1,0 +1,1830 @@
+/* ==========================================================================
+   文王六爻排盤系統 — 宣紙墨韻 × 硃砂鎏金 主題樣式
+   ========================================================================== */
+
+:root,
+[data-theme="paper"] {
+  --bg-page: #f4efe4;
+  --bg-card: #fcfaf4;
+  --bg-subtle: #f1eadc;
+  --bg-hover: #eae1cf;
+  --bg-input: #ffffff;
+  --border: #dfd5c1;
+  --border-strong: #c9baa0;
+
+  --text-main: #201c17;
+  --text-muted: #5d5448;
+  --text-light: #877c6d;
+
+  --accent-red: #b53324;
+  --accent-red-soft: rgba(181, 51, 36, 0.1);
+  --accent-red-border: rgba(181, 51, 36, 0.3);
+
+  --accent-gold: #9a7026;
+  --accent-gold-soft: rgba(154, 112, 38, 0.12);
+
+  --accent-jade: #246858;
+  --accent-jade-soft: rgba(36, 104, 88, 0.11);
+
+  --accent-indigo: #2d5183;
+  --accent-indigo-soft: rgba(45, 81, 131, 0.11);
+
+  --yao-ink: #241f1a;
+  --yao-moving: #b53324;
+
+  --shadow-sm: 0 1px 3px rgba(45, 34, 18, 0.06);
+  --shadow-md: 0 8px 24px rgba(45, 34, 18, 0.08);
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+}
+
+[data-theme="ink"] {
+  --bg-page: #131210;
+  --bg-card: #1d1b18;
+  --bg-subtle: #26231f;
+  --bg-hover: #312d27;
+  --bg-input: #171512;
+  --border: #342f28;
+  --border-strong: #4a4237;
+
+  --text-main: #f0e8da;
+  --text-muted: #b8ad9c;
+  --text-light: #887e70;
+
+  --accent-red: #e05a47;
+  --accent-red-soft: rgba(224, 90, 71, 0.15);
+  --accent-red-border: rgba(224, 90, 71, 0.42);
+
+  --accent-gold: #d6ad5e;
+  --accent-gold-soft: rgba(214, 173, 94, 0.15);
+
+  --accent-jade: #4db399;
+  --accent-jade-soft: rgba(77, 179, 153, 0.15);
+
+  --accent-indigo: #76a2e0;
+  --accent-indigo-soft: rgba(118, 162, 224, 0.15);
+
+  --yao-ink: #e8dfd0;
+  --yao-moving: #f06553;
+
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg-page);
+  color: var(--text-main);
+  font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, 'Microsoft JhengHei', sans-serif;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 宣紙紋理微背景 */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 12% 8%, var(--accent-gold-soft), transparent 36%),
+    radial-gradient(circle at 88% 92%, var(--accent-red-soft), transparent 38%);
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   頂部導覽列
+   -------------------------------------------------------------------------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--bg-card) 92%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar-inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 12px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.seal-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  background: var(--accent-red);
+  color: #fffaf2;
+  font-family: 'Noto Serif TC', serif;
+  font-weight: 900;
+  font-size: 16px;
+  line-height: 1.08;
+  letter-spacing: 1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 3px;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 250, 242, 0.55), var(--shadow-sm);
+  flex-shrink: 0;
+}
+
+.brand-title {
+  margin: 0;
+  font-family: 'Noto Serif TC', serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+}
+
+.brand-sub {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.live-ganzhi-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  color: var(--text-main);
+  font-weight: 500;
+}
+
+.dot-live {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-jade);
+  box-shadow: 0 0 0 3px var(--accent-jade-soft);
+}
+
+.count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent-red);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+/* --------------------------------------------------------------------------
+   主雙欄版面
+   -------------------------------------------------------------------------- */
+.workspace {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 20px;
+  display: grid;
+  grid-template-columns: 430px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.control-column,
+.chart-column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* --------------------------------------------------------------------------
+   通用卡片與表單元件
+   -------------------------------------------------------------------------- */
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-sm);
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.card-header h2 {
+  margin: 0;
+  font-family: 'Noto Serif TC', serif;
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.step-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--accent-gold-soft);
+  border: 1px solid color-mix(in srgb, var(--accent-gold) 35%, transparent);
+  color: var(--accent-gold);
+  font-family: 'Noto Serif TC', serif;
+  font-size: 0.82rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hint-pill {
+  font-size: 0.72rem;
+  color: var(--accent-gold);
+  background: var(--accent-gold-soft);
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.form-group {
+  margin-bottom: 12px;
+}
+.form-group:last-child {
+  margin-bottom: 0;
+}
+
+.form-label {
+  display: block;
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: var(--text-main);
+  margin-bottom: 5px;
+}
+
+.label-note {
+  font-weight: 400;
+  color: var(--text-light);
+  font-size: 0.76rem;
+}
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  background: var(--bg-input);
+  color: var(--text-main);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px 11px;
+  font-size: 0.88rem;
+  font-family: inherit;
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+
+.textarea {
+  resize: vertical;
+  min-height: 74px;
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+  outline: none;
+  border-color: var(--accent-red);
+  box-shadow: 0 0 0 3px var(--accent-red-soft);
+}
+
+.form-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.form-row-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+}
+
+.form-row-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+/* 問題範圍檢核 */
+.scope-checker {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+}
+
+.scope-checker.is-good {
+  color: var(--accent-jade);
+  background: var(--accent-jade-soft);
+}
+
+.quick-prompts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.quick-label {
+  font-size: 0.74rem;
+  color: var(--text-light);
+}
+
+.chip {
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.chip:hover {
+  border-color: var(--accent-gold);
+  color: var(--text-main);
+  background: var(--accent-gold-soft);
+}
+
+/* 分段選擇器 */
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--bg-subtle);
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  gap: 3px;
+}
+
+.seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.seg-btn.active {
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+.sub-panel {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+/* 參數核對條 */
+.verify-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-jade-soft);
+  border: 1px solid color-mix(in srgb, var(--accent-jade) 32%, transparent);
+  color: var(--accent-jade);
+  font-size: 0.79rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.verify-banner.is-custom {
+  background: var(--accent-gold-soft);
+  border-color: color-mix(in srgb, var(--accent-gold) 40%, transparent);
+  color: var(--accent-gold);
+}
+
+.verify-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: currentColor;
+  color: var(--bg-card);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  flex-shrink: 0;
+}
+
+.more-settings {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.more-settings summary {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+  font-weight: 500;
+}
+
+.more-settings-body {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.checkbox-row input {
+  margin-top: 3px;
+  accent-color: var(--accent-red);
+}
+
+/* --------------------------------------------------------------------------
+   按鈕系統
+   -------------------------------------------------------------------------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--radius-sm);
+  padding: 8px 14px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.16s ease;
+  text-decoration: none;
+}
+
+.btn-primary {
+  background: var(--accent-red);
+  color: #fffaf3;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent-red) 35%, transparent);
+}
+.btn-primary:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.btn-primary:active {
+  transform: translateY(0);
+}
+
+.btn-secondary {
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  border-color: var(--border-strong);
+}
+.btn-secondary:hover {
+  background: var(--bg-hover);
+}
+
+.btn-outline {
+  background: transparent;
+  color: var(--text-main);
+  border-color: var(--border-strong);
+}
+.btn-outline:hover {
+  background: var(--bg-subtle);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-muted);
+}
+.btn-ghost:hover {
+  background: var(--bg-subtle);
+  color: var(--text-main);
+}
+
+.btn-link {
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  font-size: 0.78rem;
+  color: var(--accent-red);
+  cursor: pointer;
+  font-weight: 600;
+}
+.btn-link:hover {
+  text-decoration: underline;
+}
+
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 0.78rem;
+}
+
+.btn-lg {
+  padding: 12px 20px;
+  font-size: 0.98rem;
+  letter-spacing: 0.04em;
+}
+
+.btn-block {
+  width: 100%;
+}
+
+.flex-1 {
+  flex: 1;
+}
+
+.danger-text {
+  color: var(--accent-red);
+}
+
+/* --------------------------------------------------------------------------
+   起卦方式分頁與銅錢動畫舞台
+   -------------------------------------------------------------------------- */
+.method-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-bottom: 14px;
+  background: var(--bg-subtle);
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+
+.tab-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 7px 4px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.tab-btn.active {
+  background: var(--bg-card);
+  color: var(--accent-red);
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+}
+
+.method-pane {
+  display: none;
+}
+.method-pane.active {
+  display: block;
+}
+
+.method-desc {
+  margin: 0 0 12px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+/* 銅錢舞台 */
+.coin-stage {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px 12px 14px;
+  text-align: center;
+  margin-bottom: 14px;
+}
+
+.coins-row {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  margin-bottom: 12px;
+}
+
+.coin {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, #e7c677 0%, #b88b37 58%, #835f1e 100%);
+  box-shadow: inset 0 0 0 3px #6c4d17, 0 4px 10px rgba(45, 30, 8, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.coin.is-back {
+  background: radial-gradient(circle at 32% 30%, #d8ba76 0%, #9b732c 60%, #6b4d18 100%);
+}
+
+.coin.tossing {
+  animation: coinFlip 0.48s ease-in-out;
+}
+
+@keyframes coinFlip {
+  0% { transform: rotateY(0deg) translateY(0); }
+  50% { transform: rotateY(360deg) translateY(-14px) scale(1.06); }
+  100% { transform: rotateY(720deg) translateY(0); }
+}
+
+.coin-inner {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 245, 214, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.coin-hole {
+  width: 14px;
+  height: 14px;
+  background: var(--bg-subtle);
+  border: 1.5px solid #6c4d17;
+  border-radius: 2px;
+  position: relative;
+  z-index: 2;
+}
+
+.coin-char {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Noto Serif TC', serif;
+  font-size: 10px;
+  font-weight: 700;
+  color: #3d2807;
+  letter-spacing: 15px;
+  padding-left: 15px;
+  user-select: none;
+}
+
+.step-toss-status {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.step-pips {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pip {
+  width: 30px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  font-size: 0.73rem;
+  color: var(--text-light);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+}
+
+.pip.done {
+  background: var(--accent-gold-soft);
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
+}
+
+.pip.done.is-moving {
+  background: var(--accent-red-soft);
+  border-color: var(--accent-red);
+  color: var(--accent-red);
+}
+
+.cta-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cta-sub-row {
+  display: flex;
+  gap: 8px;
+}
+
+/* 手動指定六爻 */
+.manual-lines-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.manual-line-row {
+  display: grid;
+  grid-template-columns: 44px repeat(4, 1fr);
+  gap: 5px;
+  align-items: center;
+}
+
+.manual-line-label {
+  font-size: 0.79rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.yao-pick-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-muted);
+  border-radius: 6px;
+  padding: 5px 4px;
+  font-size: 0.73rem;
+  cursor: pointer;
+  transition: all 0.14s;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.yao-pick-btn.selected {
+  background: var(--accent-gold-soft);
+  border-color: var(--accent-gold);
+  color: var(--text-main);
+  font-weight: 700;
+}
+
+.yao-pick-btn.selected.is-moving {
+  background: var(--accent-red-soft);
+  border-color: var(--accent-red);
+  color: var(--accent-red);
+}
+
+/* 動爻勾選 */
+.moving-toggles {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.mov-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  font-size: 0.78rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.mov-chip input {
+  accent-color: var(--accent-red);
+}
+
+.mov-chip:has(input:checked) {
+  background: var(--accent-red-soft);
+  border-color: var(--accent-red);
+  color: var(--accent-red);
+  font-weight: 700;
+}
+
+/* --------------------------------------------------------------------------
+   右側排盤結果區 — 空狀態
+   -------------------------------------------------------------------------- */
+.empty-state {
+  text-align: center;
+  padding: 46px 28px;
+}
+
+.empty-taiji {
+  font-size: 3.4rem;
+  line-height: 1;
+  color: var(--accent-gold);
+  margin-bottom: 12px;
+  opacity: 0.9;
+}
+
+.empty-title {
+  margin: 0 0 10px;
+  font-family: 'Noto Serif TC', serif;
+  font-size: 1.45rem;
+  letter-spacing: 0.08em;
+}
+
+.empty-desc {
+  max-width: 540px;
+  margin: 0 auto 22px;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.checklist-box {
+  max-width: 520px;
+  margin: 0 auto 24px;
+  text-align: left;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.check-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.85rem;
+}
+
+.check-item code {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  color: var(--accent-red);
+  font-weight: 600;
+}
+
+.check-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent-red);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.empty-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* --------------------------------------------------------------------------
+   排盤結果頂部卡片：問事、四柱干支、神煞
+   -------------------------------------------------------------------------- */
+.chart-header-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.chart-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.param-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.param-pill {
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-jade-soft);
+  color: var(--accent-jade);
+  border: 1px solid color-mix(in srgb, var(--accent-jade) 25%, transparent);
+}
+
+.param-pill.is-gold {
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold);
+  border-color: color-mix(in srgb, var(--accent-gold) 30%, transparent);
+}
+
+.chart-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.question-display {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  background: var(--bg-subtle);
+  border-left: 4px solid var(--accent-red);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.q-tag {
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: var(--accent-red);
+  color: #fff;
+  padding: 2px 7px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.q-text {
+  margin: 0;
+  font-family: 'Noto Serif TC', serif;
+  font-size: 1.04rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.meta-line {
+  font-size: 0.81rem;
+  color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+/* 四柱干支＋旬空卡片列 */
+.pillars-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+
+.pillar-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 8px;
+  text-align: center;
+}
+
+.pillar-card.is-commander {
+  background: color-mix(in srgb, var(--accent-gold-soft) 75%, var(--bg-card));
+  border-color: color-mix(in srgb, var(--accent-gold) 45%, transparent);
+}
+
+.pillar-card.is-kong {
+  background: var(--accent-red-soft);
+  border-color: var(--accent-red-border);
+}
+
+.pillar-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+
+.pillar-value {
+  font-family: 'Noto Serif TC', serif;
+  font-size: 1.32rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-main);
+}
+
+.pillar-card.is-kong .pillar-value {
+  color: var(--accent-red);
+}
+
+.pillar-sub {
+  font-size: 0.7rem;
+  color: var(--text-light);
+  margin-top: 2px;
+}
+
+/* 神煞總覽格 */
+.shensha-box {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.shensha-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 0.8rem;
+}
+
+.ss-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ss-key {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.ss-val {
+  font-family: 'Noto Serif TC', serif;
+  font-weight: 700;
+  color: var(--text-main);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  padding: 0 6px;
+  border-radius: 4px;
+}
+
+.ss-val.is-highlight {
+  color: var(--accent-red);
+  border-color: var(--accent-red-border);
+}
+
+/* --------------------------------------------------------------------------
+   排盤核心視圖：視覺化表格
+   -------------------------------------------------------------------------- */
+.result-tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+  padding-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.rtab-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.rtab-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--text-main);
+}
+
+.rtab-btn.active {
+  background: var(--accent-red-soft);
+  border-color: var(--accent-red-border);
+  color: var(--accent-red);
+}
+
+.result-pane {
+  display: none;
+}
+.result-pane.active {
+  display: block;
+}
+
+/* 本卦與變卦大標列 */
+.hex-titles-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.hex-title-block {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hex-unicode {
+  font-size: 2rem;
+  line-height: 1;
+  color: var(--accent-gold);
+}
+
+.hex-palace-tag {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.hex-main-name {
+  font-family: 'Noto Serif TC', serif;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pattern-badge {
+  font-family: 'Noto Sans TC', sans-serif;
+  font-size: 0.68rem;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold);
+  border: 1px solid color-mix(in srgb, var(--accent-gold) 30%, transparent);
+  font-weight: 600;
+}
+
+.hex-vs-arrow {
+  font-size: 1.2rem;
+  color: var(--accent-red);
+  font-weight: 700;
+}
+
+/* 核心六爻排盤表格 */
+.table-scroll {
+  overflow-x: auto;
+}
+
+.hex-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 720px;
+}
+
+.hex-table thead th {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 2px solid var(--border-strong);
+  background: var(--bg-subtle);
+  white-space: nowrap;
+}
+
+.hex-table tbody tr {
+  transition: background-color 0.14s;
+}
+
+.hex-table tbody tr:hover {
+  background: var(--bg-subtle);
+}
+
+.hex-table tbody tr.is-moving-row {
+  background: color-mix(in srgb, var(--accent-red-soft) 55%, transparent);
+}
+
+.hex-table tbody td {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+/* 內外卦分隔線（三爻與四爻之間加一條古典細雙線） */
+.hex-table tbody tr.trigram-divider td {
+  border-bottom: 2px dashed var(--border-strong);
+}
+
+.col-pos {
+  width: 48px;
+  text-align: center !important;
+  font-size: 0.76rem;
+  color: var(--text-light);
+  font-weight: 600;
+}
+
+.col-shou {
+  width: 64px;
+  font-weight: 700;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+
+/* 六獸古典色彩 */
+.shou-青龍 { color: #1d7a5f; }
+.shou-朱雀 { color: #c43728; }
+.shou-勾陳 { color: #9c6c1d; }
+.shou-螣蛇 { color: #8c4f1e; }
+.shou-白虎 { color: #646a73; }
+.shou-玄武 { color: #31548a; }
+
+[data-theme="ink"] .shou-青龍 { color: #54c4a2; }
+[data-theme="ink"] .shou-朱雀 { color: #f26c5c; }
+[data-theme="ink"] .shou-勾陳 { color: #deb25d; }
+[data-theme="ink"] .shou-螣蛇 { color: #d98e54; }
+[data-theme="ink"] .shou-白虎 { color: #b5bcc7; }
+[data-theme="ink"] .shou-玄武 { color: #7ea8e8; }
+
+.col-fu {
+  width: 130px;
+  font-size: 0.82rem;
+}
+
+.fu-pill {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--accent-indigo-soft);
+  border: 1px dashed color-mix(in srgb, var(--accent-indigo) 45%, transparent);
+  color: var(--accent-indigo);
+  line-height: 1.25;
+}
+
+.fu-main {
+  font-weight: 700;
+  font-size: 0.81rem;
+  white-space: nowrap;
+}
+
+.fu-rel {
+  font-size: 0.68rem;
+  opacity: 0.88;
+}
+
+.fu-empty {
+  color: var(--text-light);
+  opacity: 0.35;
+}
+
+/* 本卦與變卦爻象欄位 */
+.yao-cell {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: nowrap;
+}
+
+.liuqin-text {
+  font-weight: 700;
+  font-size: 0.88rem;
+  width: 34px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* CSS 傳統陰陽爻條 */
+.yao-graphic {
+  width: 66px;
+  height: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.yao-bar-yang {
+  width: 100%;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--yao-ink);
+}
+
+.yao-bar-yin-part {
+  width: 42%;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--yao-ink);
+}
+
+.is-moving-graphic .yao-bar-yang,
+.is-moving-graphic .yao-bar-yin-part {
+  background: var(--yao-moving);
+}
+
+.moving-mark {
+  width: 18px;
+  text-align: center;
+  font-size: 0.95rem;
+  font-weight: 900;
+  color: var(--accent-red);
+  flex-shrink: 0;
+}
+
+.najia-text {
+  font-family: 'Noto Serif TC', serif;
+  font-size: 0.94rem;
+  font-weight: 700;
+  white-space: nowrap;
+  min-width: 50px;
+}
+
+.el-金 { color: #8c6a1f; }
+.el-木 { color: #207052; }
+.el-水 { color: #25578f; }
+.el-火 { color: #b83324; }
+.el-土 { color: #7c562c; }
+
+[data-theme="ink"] .el-金 { color: #e6c16c; }
+[data-theme="ink"] .el-木 { color: #5cc99d; }
+[data-theme="ink"] .el-水 { color: #75b0f0; }
+[data-theme="ink"] .el-火 { color: #f57364; }
+[data-theme="ink"] .el-土 { color: #c79a67; }
+
+.sy-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.sy-shi {
+  background: var(--accent-red);
+  color: #fff;
+}
+
+.sy-ying {
+  background: var(--accent-indigo);
+  color: #fff;
+}
+
+.sy-none {
+  width: 22px;
+  flex-shrink: 0;
+}
+
+.line-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.mini-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+
+.tag-kong {
+  background: var(--accent-red-soft);
+  color: var(--accent-red);
+  border: 1px solid var(--accent-red-border);
+}
+
+.tag-po {
+  background: #421d1a;
+  color: #ffdcd6;
+}
+
+.tag-and {
+  background: var(--accent-gold-soft);
+  color: var(--accent-gold);
+  border: 1px solid color-mix(in srgb, var(--accent-gold) 40%, transparent);
+}
+
+.tag-good {
+  background: var(--accent-jade-soft);
+  color: var(--accent-jade);
+}
+
+.tag-warn {
+  background: var(--accent-red-soft);
+  color: var(--accent-red);
+}
+
+.tag-neutral {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.col-arrow {
+  width: 26px;
+  text-align: center;
+  font-weight: 900;
+  color: var(--accent-red);
+  padding-left: 2px !important;
+  padding-right: 2px !important;
+}
+
+.col-changed.is-quiet-cell {
+  opacity: 0.52;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.leg-shi, .leg-ying, .leg-kong, .leg-po {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+.leg-shi { background: var(--accent-red); color: #fff; }
+.leg-ying { background: var(--accent-indigo); color: #fff; }
+.leg-kong { background: var(--accent-red-soft); color: var(--accent-red); border: 1px solid var(--accent-red-border); }
+.leg-po { background: #421d1a; color: #ffdcd6; }
+
+/* --------------------------------------------------------------------------
+   視圖 2：DestinyNet 純文字盤面
+   -------------------------------------------------------------------------- */
+.text-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.text-note {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.text-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.destiny-text-pre {
+  margin: 0;
+  padding: 16px 18px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-family: 'JetBrains Mono', 'MingLiU', '細明體', 'Noto Sans Mono CJK TC', monospace;
+  font-size: 0.84rem;
+  line-height: 1.65;
+  overflow-x: auto;
+  color: var(--text-main);
+  white-space: pre;
+}
+
+/* --------------------------------------------------------------------------
+   視圖 3：卦象詳解與經文
+   -------------------------------------------------------------------------- */
+.details-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.detail-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+}
+
+.detail-card.full-span {
+  grid-column: 1 / -1;
+}
+
+.detail-card h3 {
+  margin: 0 0 8px;
+  font-family: 'Noto Serif TC', serif;
+  font-size: 0.96rem;
+  color: var(--accent-red);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.detail-card p {
+  margin: 0 0 6px;
+  font-size: 0.86rem;
+  color: var(--text-main);
+}
+.detail-card p:last-child {
+  margin-bottom: 0;
+}
+
+.detail-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.85rem;
+  color: var(--text-main);
+}
+
+.detail-list li {
+  margin-bottom: 5px;
+}
+
+/* --------------------------------------------------------------------------
+   歷史卦例抽屜
+   -------------------------------------------------------------------------- */
+.history-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.history-drawer.open {
+  pointer-events: auto;
+  opacity: 1;
+}
+
+.drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(18, 15, 11, 0.5);
+  backdrop-filter: blur(2px);
+}
+
+.drawer-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(400px, 92vw);
+  background: var(--bg-card);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: var(--shadow-md);
+}
+
+.history-drawer.open .drawer-panel {
+  transform: translateX(0);
+}
+
+.drawer-header {
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.drawer-header h3 {
+  margin: 0;
+  font-family: 'Noto Serif TC', serif;
+  font-size: 1.04rem;
+}
+
+.drawer-search {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.drawer-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.history-item {
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+  padding: 11px 12px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.history-item:hover {
+  border-color: var(--accent-red);
+  background: var(--bg-hover);
+}
+
+.hi-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.hi-hex {
+  font-family: 'Noto Serif TC', serif;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--accent-red);
+}
+
+.hi-del {
+  background: none;
+  border: none;
+  color: var(--text-light);
+  cursor: pointer;
+  font-size: 0.78rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.hi-del:hover {
+  background: var(--accent-red-soft);
+  color: var(--accent-red);
+}
+
+.hi-q {
+  font-size: 0.84rem;
+  color: var(--text-main);
+  margin-bottom: 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.hi-meta {
+  font-size: 0.73rem;
+  color: var(--text-light);
+}
+
+.drawer-footer {
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+}
+
+/* Toast 通知 */
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--text-main);
+  color: var(--bg-card);
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+  z-index: 100;
+  box-shadow: var(--shadow-md);
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.footer {
+  text-align: center;
+  padding: 16px 20px 28px;
+  font-size: 0.76rem;
+  color: var(--text-light);
+}
+
+/* --------------------------------------------------------------------------
+   響應式與列印樣式
+   -------------------------------------------------------------------------- */
+@media (max-width: 1120px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .workspace {
+    padding: 12px;
+  }
+  .pillars-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .details-grid {
+    grid-template-columns: 1fr;
+  }
+  .hex-titles-bar {
+    grid-template-columns: 1fr;
+    text-align: left;
+  }
+  .hex-vs-arrow {
+    display: none;
+  }
+  .form-row-2,
+  .form-row-4 {
+    grid-template-columns: 1fr 1fr;
+  }
+  .moving-toggles {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media print {
+  .topbar,
+  .control-column,
+  .chart-actions,
+  .result-tabs,
+  .history-drawer,
+  .toast,
+  .footer {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+  .workspace {
+    display: block;
+    padding: 0;
+    max-width: none;
+  }
+  .card {
+    box-shadow: none;
+    border-color: #ccc;
+    break-inside: avoid;
+  }
+}

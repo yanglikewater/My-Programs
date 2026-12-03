@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="paper">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>文王六爻排盤系統 · 台灣傳統京房易納甲 × 《卜筮正宗》</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- 頂部導覽列 -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="seal-mark" aria-hidden="true">文王</div>
+        <div class="brand-text">
+          <h1 class="brand-title">文王六爻排盤系統</h1>
+          <p class="brand-sub">參照 DestinyNet 命理網台灣傳統標準 · 京房易納甲法 × 《卜筮正宗》</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="live-ganzhi-pill" id="liveGanzhiPill" title="即時台灣標準時間與四柱干支">
+          <span class="dot-live"></span>
+          <span id="liveGanzhiText">載入干支曆中…</span>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="btnToggleHistory" aria-expanded="false">
+          <span>📜 歷史卦例</span>
+          <span class="count-badge" id="historyCount">0</span>
+        </button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnToggleTheme" title="切換宣紙雅白／玄墨夜間模式">
+          🌙 玄墨模式
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主工作區 -->
+  <main class="workspace">
+    <!-- 左側：起卦與參數設定面板 -->
+    <section class="control-column" aria-label="起卦與系統參數設定">
+
+      <!-- 卡片一：問題設定與時間 -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title-row">
+            <span class="step-num">壹</span>
+            <h2>問題設定與起卦時間</h2>
+          </div>
+          <span class="hint-pill">一事一占・範圍明確</span>
+        </div>
+
+        <div class="form-group">
+          <label for="questionInput" class="form-label">
+            問題 <span class="label-note">（請寫下明確的人、事、時限範圍）</span>
+          </label>
+          <textarea
+            id="questionInput"
+            class="textarea"
+            rows="3"
+            placeholder="例如：問未來三個月內，申請 XX 公司資深工程師職缺是否順利錄取？"
+          ></textarea>
+          <div class="scope-checker" id="scopeChecker">
+            <span class="scope-icon">◎</span>
+            <span id="scopeHintText">建議包含「主題對象＋明確時間範圍」（如三個月內、今年底前），斷卦更精準。</span>
+          </div>
+          <div class="quick-prompts" aria-label="常見問事範圍範本">
+            <span class="quick-label">範本：</span>
+            <button type="button" class="chip" data-template="問未來三個月內，目前申請的轉職機會是否順利錄取？">工作轉職</button>
+            <button type="button" class="chip" data-template="問未來半年內，與目前對象的感情發展與穩定度如何？">感情發展</button>
+            <button type="button" class="chip" data-template="問未來三個月內，執行此項投資／合作案是否有利可圖？">財運合作</button>
+            <button type="button" class="chip" data-template="問本次重要考試／面試結果是否順利通過？">考試學業</button>
+            <button type="button" class="chip" data-template="問此健康狀況近期就醫治療後，恢復進展如何？">健康醫療</button>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="genderSelect" class="form-label">問事者性別</label>
+            <select id="genderSelect" class="select">
+              <option value="未指定">不指定</option>
+              <option value="男">男</option>
+              <option value="女">女</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="querentInput" class="form-label">占者稱謂 <span class="label-note">（選填）</span></label>
+            <input type="text" id="querentInput" class="input" placeholder="如：本人、林先生" maxlength="20" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">起卦時間基準</label>
+          <div class="segmented" role="radiogroup" aria-label="起卦時間模式">
+            <button type="button" class="seg-btn active" data-time-mode="now">即時台灣時間</button>
+            <button type="button" class="seg-btn" data-time-mode="custom">自訂西元</button>
+            <button type="button" class="seg-btn" data-time-mode="ganzhi">手動干支</button>
+          </div>
+        </div>
+
+        <!-- 自訂西元時間 -->
+        <div class="sub-panel hidden" id="customTimePanel">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="customDate" class="form-label">西元日期</label>
+              <input type="date" id="customDate" class="input" />
+            </div>
+            <div class="form-group">
+              <label for="customTime" class="form-label">時間（UTC+8）</label>
+              <input type="time" id="customTime" class="input" step="60" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 手動指定干支 -->
+        <div class="sub-panel hidden" id="manualGanzhiPanel">
+          <div class="form-row-4">
+            <div class="form-group">
+              <label for="gzYear" class="form-label">年柱</label>
+              <select id="gzYear" class="select"></select>
+            </div>
+            <div class="form-group">
+              <label for="gzMonth" class="form-label">月建</label>
+              <select id="gzMonth" class="select"></select>
+            </div>
+            <div class="form-group">
+              <label for="gzDay" class="form-label">日辰</label>
+              <select id="gzDay" class="select"></select>
+            </div>
+            <div class="form-group">
+              <label for="gzHour" class="form-label">時柱</label>
+              <select id="gzHour" class="select"></select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 卡片二：進階設定（嚴格核對台灣傳統文王卦參數） -->
+      <div class="card card-params">
+        <div class="card-header">
+          <div class="card-title-row">
+            <span class="step-num">貳</span>
+            <h2>進階設定（傳統參數核對）</h2>
+          </div>
+          <button type="button" class="btn-link" id="btnResetDefaults" title="恢復台灣傳統文王卦標準預設">恢復預設</button>
+        </div>
+
+        <!-- 參數合規即時核對列 -->
+        <div class="verify-banner" id="paramVerifyBanner">
+          <span class="verify-dot">✓</span>
+          <span id="paramVerifyText">已核對符合台灣傳統文王卦標準（京房易納甲 × 《卜筮正宗》伏神）</span>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="naJiaSelect" class="form-label">納甲系統</label>
+            <select id="naJiaSelect" class="select">
+              <option value="jingfang" selected>京房易之納甲法（預設標準）</option>
+              <option value="jingfang_qian_wu">京房易之乾卦自午起（對照）</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="fuShenSelect" class="form-label">伏神系統</label>
+            <select id="fuShenSelect" class="select">
+              <option value="bushizhengzong" selected>王洪緒之《卜筮正宗》（預設標準）</option>
+              <option value="jingfang">京房之《京房易卦》（對照）</option>
+            </select>
+          </div>
+        </div>
+
+        <details class="more-settings">
+          <summary>更多排盤細項設定（換日基準、斷卦標記與神煞顯示）</summary>
+          <div class="more-settings-body">
+            <div class="form-group">
+              <label for="ziRolloverSelect" class="form-label">子時換日基準</label>
+              <select id="ziRolloverSelect" class="select">
+                <option value="23" selected>23:00 子時換日（傳統命理／DestinyNet 常用）</option>
+                <option value="00">00:00 午夜換日（區分早晚子時）</option>
+              </select>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="chkShowAnalysisBadges" checked />
+              <span>於盤面顯示斷卦輔助標記（旺衰、月破、暗動／日破、進退神、回頭生剋）</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="chkShowExtendedShenSha" checked />
+              <span>顯示完整傳統神煞詳表（華蓋、將星、謀星、災煞、天醫、天喜）</span>
+            </label>
+          </div>
+        </details>
+      </div>
+
+      <!-- 卡片三：起卦方式 -->
+      <div class="card card-divine">
+        <div class="card-header">
+          <div class="card-title-row">
+            <span class="step-num">參</span>
+            <h2>起卦方式</h2>
+          </div>
+        </div>
+
+        <div class="method-tabs" role="tablist" aria-label="起卦方式切換">
+          <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-method="computer">電腦起卦</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-method="manualCoins">手動六爻</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-method="selectHex">指定卦象</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-method="number">數字起卦</button>
+        </div>
+
+        <!-- 方式一：電腦起卦 -->
+        <div class="method-pane active" id="pane-computer" role="tabpanel">
+          <p class="method-desc">
+            若無實體銅錢，請靜心專注於上述問題，點擊「<strong>電腦起卦</strong>」。系統將以加密亂數模擬三枚古銅錢連擲六次（遵循 1/8 老陰、3/8 少陽、3/8 少陰、1/8 老陽真實機率），自動生成完整盤面。
+          </p>
+
+          <!-- 三枚銅錢視覺舞台 -->
+          <div class="coin-stage" id="coinStage">
+            <div class="coins-row" id="coinsRow">
+              <div class="coin" data-coin="0"><div class="coin-inner"><span class="coin-char">通寶</span><span class="coin-hole"></span></div></div>
+              <div class="coin" data-coin="1"><div class="coin-inner"><span class="coin-char">通寶</span><span class="coin-hole"></span></div></div>
+              <div class="coin" data-coin="2"><div class="coin-inner"><span class="coin-char">通寶</span><span class="coin-hole"></span></div></div>
+            </div>
+            <div class="step-toss-status" id="stepTossStatus">準備就緒 · 可一鍵起卦，或改採「逐爻擲錢」分六次完成</div>
+            <div class="step-pips" id="stepPips" aria-label="逐爻起卦進度">
+              <span class="pip" data-idx="0">初</span>
+              <span class="pip" data-idx="1">二</span>
+              <span class="pip" data-idx="2">三</span>
+              <span class="pip" data-idx="3">四</span>
+              <span class="pip" data-idx="4">五</span>
+              <span class="pip" data-idx="5">上</span>
+            </div>
+          </div>
+
+          <div class="cta-stack">
+            <button type="button" class="btn btn-primary btn-lg" id="btnComputerDivine">
+              ☯ 電腦起卦（立即排盤）
+            </button>
+            <div class="cta-sub-row">
+              <button type="button" class="btn btn-secondary" id="btnStepToss">
+                🪙 逐爻擲銅錢（<span id="stepTossLabel">擲初爻</span>）
+              </button>
+              <button type="button" class="btn btn-ghost hidden" id="btnResetStepToss">重擲</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 方式二：手動銅錢／指定六爻 -->
+        <div class="method-pane" id="pane-manualCoins" role="tabpanel">
+          <p class="method-desc">
+            若使用實體三枚銅錢占卜，請由<strong>初爻（最下方）至上爻（最上方）</strong>依序點選每次擲出之陰陽動靜結果：
+          </p>
+          <div class="manual-lines-grid" id="manualLinesGrid">
+            <!-- JS 動態生成 上爻..初爻 -->
+          </div>
+          <div class="cta-sub-row">
+            <button type="button" class="btn btn-primary flex-1" id="btnManualBuild">依六爻排定盤面</button>
+            <button type="button" class="btn btn-ghost" id="btnManualRandom">隨機填入</button>
+          </div>
+        </div>
+
+        <!-- 方式三：指定本卦與動爻 -->
+        <div class="method-pane" id="pane-selectHex" role="tabpanel">
+          <p class="method-desc">
+            適合複盤古籍卦例或已知本卦與動爻時使用：可直接選擇六十四卦或分別指定上卦／下卦，再勾選動爻。
+          </p>
+          <div class="form-group">
+            <label for="selectHexDirect" class="form-label">直接選擇本卦（依八宮分類）</label>
+            <select id="selectHexDirect" class="select"></select>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="selectUpperTri" class="form-label">外卦（上卦）</label>
+              <select id="selectUpperTri" class="select"></select>
+            </div>
+            <div class="form-group">
+              <label for="selectLowerTri" class="form-label">內卦（下卦）</label>
+              <select id="selectLowerTri" class="select"></select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">勾選動爻 <span class="label-note">（可複選或不選代表靜卦）</span></label>
+            <div class="moving-toggles" id="selectMovingToggles">
+              <label class="mov-chip"><input type="checkbox" value="0" /><span>初爻</span></label>
+              <label class="mov-chip"><input type="checkbox" value="1" /><span>二爻</span></label>
+              <label class="mov-chip"><input type="checkbox" value="2" /><span>三爻</span></label>
+              <label class="mov-chip"><input type="checkbox" value="3" /><span>四爻</span></label>
+              <label class="mov-chip"><input type="checkbox" value="4" /><span>五爻</span></label>
+              <label class="mov-chip"><input type="checkbox" value="5" /><span>上爻</span></label>
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-block" id="btnSelectHexBuild">依指定卦象排盤</button>
+        </div>
+
+        <!-- 方式四：數字起卦 -->
+        <div class="method-pane" id="pane-number" role="tabpanel">
+          <p class="method-desc">
+            依先天八卦數（乾1 兌2 離3 震4 巽5 坎6 艮7 坤8），輸入三組正整數起出上卦、下卦與動爻：
+          </p>
+          <div class="form-row-3">
+            <div class="form-group">
+              <label for="numUpper" class="form-label">上卦數</label>
+              <input type="number" id="numUpper" class="input" min="1" value="4" />
+            </div>
+            <div class="form-group">
+              <label for="numLower" class="form-label">下卦數</label>
+              <input type="number" id="numLower" class="input" min="1" value="3" />
+            </div>
+            <div class="form-group">
+              <label for="numMoving" class="form-label">動爻數</label>
+              <input type="number" id="numMoving" class="input" min="1" value="4" />
+            </div>
+          </div>
+          <div class="cta-sub-row">
+            <button type="button" class="btn btn-primary flex-1" id="btnNumberBuild">依數字排盤</button>
+            <button type="button" class="btn btn-secondary" id="btnTimeNumbers">以現時取數</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右側：完整文王六爻排盤結果區 -->
+    <section class="chart-column" aria-label="排盤結果">
+      <!-- 初始空狀態（未起卦前） -->
+      <div class="empty-state card" id="emptyState">
+        <div class="empty-taiji" aria-hidden="true">☯</div>
+        <h2 class="empty-title">誠心設問 · 靜候排盤</h2>
+        <p class="empty-desc">
+          本系統嚴格依循台灣傳統文王卦排盤規範，自動演算<strong>世應、六親、六獸、伏神、空亡、神煞、月建日辰與動變生剋</strong>。
+        </p>
+
+        <div class="checklist-box">
+          <div class="check-item"><span class="check-badge">1</span><span>在左側「問題」欄位寫下明確範圍（含對象與時限）。</span></div>
+          <div class="check-item"><span class="check-badge">2</span><span>核對進階設定：納甲 <code>京房易之納甲法</code>、伏神 <code>王洪緒之《卜筮正宗》</code>。</span></div>
+          <div class="check-item"><span class="check-badge">3</span><span>若無實體銅錢，直接點擊「<strong>電腦起卦</strong>」即可生成完整盤面。</span></div>
+        </div>
+
+        <div class="empty-actions">
+          <button type="button" class="btn btn-primary btn-lg" id="btnQuickDivine">☯ 立即電腦起卦</button>
+          <button type="button" class="btn btn-outline" id="btnLoadSample">📖 預覽經典範例盤（雷火豐之澤火革）</button>
+        </div>
+      </div>
+
+      <!-- 排盤結果主容器 -->
+      <div class="chart-result hidden" id="chartResult">
+        <!-- 盤面頂部摘要與工具列 -->
+        <div class="card chart-header-card">
+          <div class="chart-top-bar">
+            <div class="param-pills" id="chartParamPills"></div>
+            <div class="chart-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnCopyText" title="複製 DestinyNet 格式純文字盤面">📋 複製純文字盤</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnCopyAIPrompt" title="複製含盤面與提問模板的 AI 解卦提示詞">✨ 複製 AI 解卦詞</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnPrintChart" title="列印或另存 PDF">🖨 列印</button>
+            </div>
+          </div>
+
+          <div class="question-display" id="chartQuestionBox">
+            <span class="q-tag">問事</span>
+            <p class="q-text" id="chartQuestionText"></p>
+          </div>
+
+          <div class="meta-line" id="chartMetaLine"></div>
+
+          <!-- 四柱干支（月建日辰核心區）＋ 旬空 -->
+          <div class="pillars-grid" id="pillarsGrid"></div>
+
+          <!-- 神煞與月卦身總覽 -->
+          <div class="shensha-box" id="shenShaBox"></div>
+        </div>
+
+        <!-- 盤面視圖切換 -->
+        <div class="card chart-main-card">
+          <div class="result-tabs" role="tablist">
+            <button type="button" class="rtab-btn active" role="tab" data-view="visual">視覺化標準盤面</button>
+            <button type="button" class="rtab-btn" role="tab" data-view="text">DestinyNet 純文字盤面</button>
+            <button type="button" class="rtab-btn" role="tab" data-view="details">卦象詳解與經文</button>
+          </div>
+
+          <!-- 視圖 1：視覺化標準盤面 -->
+          <div class="result-pane active" id="view-visual">
+            <div class="hex-titles-bar" id="hexTitlesBar"></div>
+            <div class="table-scroll">
+              <table class="hex-table" aria-label="文王六爻排盤表">
+                <thead>
+                  <tr>
+                    <th class="col-pos">爻位</th>
+                    <th class="col-shou">六獸</th>
+                    <th class="col-fu">伏神（卜筮正宗）</th>
+                    <th class="col-main">本卦（六親・爻象・納甲・世應）</th>
+                    <th class="col-arrow" aria-label="動變"></th>
+                    <th class="col-changed">變卦（依本宮五行定六親）</th>
+                  </tr>
+                </thead>
+                <tbody id="hexTableBody"></tbody>
+              </table>
+            </div>
+
+            <!-- 盤面圖例與快速摘要 -->
+            <div class="chart-legend" id="chartLegend">
+              <span><strong>○</strong> 老陽動（變陰）</span>
+              <span><strong>×</strong> 老陰動（變陽）</span>
+              <span class="leg-shi">世</span><span>求測主體</span>
+              <span class="leg-ying">應</span><span>對方／事體</span>
+              <span class="leg-kong">空</span><span>日柱旬空</span>
+              <span class="leg-po">破</span><span>月建相沖</span>
+            </div>
+          </div>
+
+          <!-- 視圖 2：DestinyNet 純文字盤面 -->
+          <div class="result-pane" id="view-text">
+            <div class="text-toolbar">
+              <span class="text-note">對照台灣 DestinyNet 命理網經典等寬文字格式，可直接貼至論壇、筆記或提供 AI 解卦：</span>
+              <div class="text-btns">
+                <button type="button" class="btn btn-primary btn-sm" id="btnCopyText2">📋 複製純文字盤面</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btnCopyAIPrompt2">✨ 複製 AI 解卦提示詞</button>
+              </div>
+            </div>
+            <pre class="destiny-text-pre" id="destinyTextPre"></pre>
+          </div>
+
+          <!-- 視圖 3：卦象詳解與經文 -->
+          <div class="result-pane" id="view-details">
+            <div class="details-grid" id="chartDetailsGrid"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 歷史卦例側邊抽屜 -->
+  <aside class="history-drawer" id="historyDrawer" aria-hidden="true">
+    <div class="drawer-backdrop" id="drawerBackdrop"></div>
+    <div class="drawer-panel" role="dialog" aria-label="歷史卦例紀錄">
+      <div class="drawer-header">
+        <h3>📜 歷史卦例紀錄</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCloseHistory" aria-label="關閉">✕</button>
+      </div>
+      <div class="drawer-search">
+        <input type="search" id="historySearch" class="input" placeholder="搜尋問題關鍵字或卦名…" />
+      </div>
+      <div class="drawer-list" id="historyList"></div>
+      <div class="drawer-footer">
+        <button type="button" class="btn btn-outline btn-sm" id="btnExportHistory">匯出 JSON 備份</button>
+        <button type="button" class="btn btn-ghost btn-sm danger-text" id="btnClearHistory">清空全部</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Toast 通知 -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- 頁尾 -->
+  <footer class="footer">
+    <p>
+      文王六爻排盤系統 · 遵循京房易之納甲法與清代王洪緒《卜筮正宗》伏神規範 · 天文節氣精確換月 · 純本機運算不外傳問事隱私
+    </p>
+  </footer>
+
+  <script src="calendar.js"></script>
+  <script src="iching-data.js"></script>
+  <script src="divination-engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

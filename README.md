@@ -12,3 +12,6 @@
 - **[PDF_OCR文字辨識](./PDF_OCR%E6%96%87%E5%AD%97%E8%BE%A8%E8%AD%98/)** — DocSight OCR PDF 圖片逐頁文字辨識工具，上傳掃描 PDF 或圖片即自動逐頁順序辨識並可匯出 TXT、DOCX、MD 檔
   - 線上網址：[開啟 DocSight OCR PDF 圖片文字辨識](https://yanglikewater.github.io/My-Programs/PDF_OCR%E6%96%87%E5%AD%97%E8%BE%A8%E8%AD%98/)
 
+- **[文王六爻排盤](./%E6%96%87%E7%8E%8B%E5%85%AD%E7%88%BB%E6%8E%92%E7%9B%A4/)** — 台灣傳統文王卦六爻排盤系統（參照 DestinyNet 命理網標準：京房易納甲法 × 王洪緒《卜筮正宗》伏神，支援電腦起卦、手動六爻、天文節氣干支、完整神煞與純文字盤面匯出）
+  - 線上網址：[開啟文王六爻排盤系統](https://yanglikewater.github.io/My-Programs/%E6%96%87%E7%8E%8B%E5%85%AD%E7%88%BB%E6%8E%92%E7%9B%A4/)
+
