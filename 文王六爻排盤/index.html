@@ -72,37 +72,74 @@
           </div>
           <div class="quick-prompts" aria-label="常見問事範圍範本">
             <span class="quick-label">範本：</span>
-            <button type="button" class="chip" data-type="事業工作" data-template="問未來三個月內，目前申請的轉職機會是否順利錄取？">工作轉職</button>
-            <button type="button" class="chip" data-type="感情婚姻" data-template="問未來半年內，與目前對象的感情發展與穩定度如何？">感情發展</button>
-            <button type="button" class="chip" data-type="財運投資" data-template="問未來三個月內，執行此項投資／合作案是否有利可圖？">財運合作</button>
-            <button type="button" class="chip" data-type="考試學業" data-template="問本次重要考試／面試結果是否順利通過？">考試學業</button>
-            <button type="button" class="chip" data-type="健康醫療" data-template="問此健康狀況近期就醫治療後，恢復進展如何？">健康醫療</button>
+            <button type="button" class="chip" data-template="問未來三個月內，目前申請的轉職機會是否順利錄取？">工作轉職</button>
+            <button type="button" class="chip" data-template="問未來半年內，與目前對象的感情發展與穩定度如何？">感情發展</button>
+            <button type="button" class="chip" data-template="問未來三個月內，執行此項股票投資方案是否有利可圖？">股票投資</button>
+            <button type="button" class="chip" data-template="問本次重要國考／證照考試結果是否順利上榜？">考試上榜</button>
+            <button type="button" class="chip" data-template="問此健康狀況近期就醫治療後，恢復進展如何？">求醫問病</button>
           </div>
         </div>
 
         <div class="form-group">
-          <label for="divinationTypeSelect" class="form-label">
-            占卜類型 <span class="label-note">（用於雲端自動歸檔檔名）</span>
-          </label>
-          <div class="form-row-2">
-            <select id="divinationTypeSelect" class="select">
-              <option value="事業工作">事業工作</option>
-              <option value="感情婚姻">感情婚姻</option>
-              <option value="財運投資">財運投資</option>
-              <option value="考試學業">考試學業</option>
-              <option value="健康醫療">健康醫療</option>
-              <option value="合作簽約">合作簽約</option>
-              <option value="家宅風水">家宅風水</option>
-              <option value="出行遷移">出行遷移</option>
-              <option value="官司訴訟">官司訴訟</option>
-              <option value="失物尋人">失物尋人</option>
-              <option value="綜合運勢" selected>綜合運勢</option>
-              <option value="__custom__">自訂類型…</option>
-            </select>
-            <input type="text" id="divinationTypeCustom" class="input hidden" placeholder="輸入自訂占卜類型…" maxlength="16" />
+          <div class="ai-type-header">
+            <label class="form-label" style="margin-bottom:0;">
+              占卜類型 <span class="label-note">（AI 依問題自動生成，用於雲端歸檔檔名）</span>
+            </label>
+            <button type="button" class="btn-link" id="btnToggleAiConfig" title="選填個人 Gemini API Key 以啟用生成式 AI 精準命名">⚙️ AI 引擎</button>
           </div>
-          <div class="filename-preview" id="filenamePreview">
-            📄 歸檔檔名：<code id="filenamePreviewText">2026-12-03_文王六爻_綜合運勢.md</code>
+
+          <div class="ai-type-card" id="aiTypeCard">
+            <div class="ai-type-top">
+              <div class="ai-type-badge-wrap">
+                <span class="ai-type-pill" id="aiTypePill">
+                  <span class="ai-spark" id="aiTypeSpark">✨</span>
+                  <strong id="aiTypeValue">綜合運勢</strong>
+                </span>
+                <span class="ai-source-tag" id="aiTypeSource">尚未填寫問題（預設）</span>
+              </div>
+              <div class="ai-type-tools">
+                <button type="button" class="btn-mini" id="btnReclassifyType" title="請 AI 重新依問題生成占卜類型">🔄 重判</button>
+                <button type="button" class="btn-mini" id="btnEditTypeManual" title="手動微調 AI 生成的類型文字">✏️ 微調</button>
+              </div>
+            </div>
+
+            <!-- 選用：手動微調輸入列（預設隱藏） -->
+            <div class="ai-manual-row hidden" id="aiManualRow">
+              <input type="text" id="aiTypeManualInput" class="input" placeholder="輸入微調後的占卜類型（如：轉職求職）" maxlength="12" />
+              <button type="button" class="btn btn-secondary btn-sm" id="btnApplyManualType">套用</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnResumeAiType">交回 AI</button>
+            </div>
+
+            <div class="filename-preview" id="filenamePreview">
+              📄 歸檔檔名：<code id="filenamePreviewText">2026-12-04_文王六爻_綜合運勢.md</code>
+            </div>
+          </div>
+
+          <!-- 選用：Gemini API 進階 AI 引擎設定（預設摺疊，未填亦可使用內建語意 AI） -->
+          <div class="sub-panel hidden" id="aiConfigPanel">
+            <div class="ai-cfg-desc">
+              預設已內建<strong>本機語意 AI 分類器</strong>（免金鑰、即時判定）。若選填個人 <strong>Gemini API Key</strong>（僅存於本機瀏覽器），將改由生成式 AI 依問題內容精準命名：
+            </div>
+            <div class="form-row-2" style="margin-top:8px;">
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="inputGeminiKey" class="form-label">Gemini API Key <span class="label-note">（選填）</span></label>
+                <input type="password" id="inputGeminiKey" class="input" placeholder="AIzaSy...（留空則用內建 AI）" autocomplete="off" />
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="selectGeminiModel" class="form-label">AI 模型</label>
+                <select id="selectGeminiModel" class="select">
+                  <option value="gemini-2.5-flash" selected>gemini-2.5-flash（快又準）</option>
+                  <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+                </select>
+              </div>
+            </div>
+            <div class="ai-cfg-actions">
+              <span class="ai-cfg-status" id="aiCfgStatus"></span>
+              <div class="ai-cfg-btns">
+                <button type="button" class="btn btn-secondary btn-sm" id="btnTestAiKey">測試連線</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btnSaveAiConfig">儲存 AI 設定</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -609,6 +646,7 @@
   <script src="calendar.js"></script>
   <script src="iching-data.js"></script>
   <script src="divination-engine.js"></script>
+  <script src="ai-classifier.js"></script>
   <script src="cloud-sync.js"></script>
   <script src="app.js"></script>
 </body>

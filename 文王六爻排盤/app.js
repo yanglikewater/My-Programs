@@ -8,6 +8,7 @@
   const Cal = window.WenWangCalendar;
   const Data = window.IChingData;
   const Engine = window.WenWangEngine;
+  const AI = window.WenWangAIClassifier;
   const Cloud = window.WenWangCloudSync;
 
   const STORAGE_HISTORY_KEY = 'wenwang_gua_history_v1';
@@ -18,7 +19,11 @@
     timeMode: 'now',          // 'now' | 'custom' | 'ganzhi'
     activeMethod: 'computer', // 'computer' | 'manualCoins' | 'selectHex' | 'number'
     activeResultView: 'visual',
-    userPickedType: false,
+    aiTypeLabel: '綜合運勢',
+    aiTypeSource: 'default',  // 'default' | 'local' | 'gemini' | 'manual'
+    aiTypeQuestion: '',
+    aiDebounceTimer: null,
+    aiReqSeq: 0,
     cloudModalMode: 'appsScript',
     manualLineValues: [7, 7, 7, 7, 7, 7], // index 0=初爻 .. 5=上爻
     stepTosses: [],
@@ -34,7 +39,11 @@
       'liveGanzhiText', 'btnOpenCloudModal', 'cloudNavDot', 'cloudNavLabel',
       'btnToggleHistory', 'historyCount', 'btnToggleTheme',
       'questionInput', 'scopeChecker', 'scopeHintText',
-      'divinationTypeSelect', 'divinationTypeCustom', 'filenamePreviewText',
+      'btnToggleAiConfig', 'aiTypeCard', 'aiTypePill', 'aiTypeSpark',
+      'aiTypeValue', 'aiTypeSource', 'btnReclassifyType', 'btnEditTypeManual',
+      'aiManualRow', 'aiTypeManualInput', 'btnApplyManualType', 'btnResumeAiType',
+      'filenamePreviewText', 'aiConfigPanel', 'inputGeminiKey', 'selectGeminiModel',
+      'aiCfgStatus', 'btnTestAiKey', 'btnSaveAiConfig',
       'genderSelect', 'querentInput',
       'customTimePanel', 'customDate', 'customTime',
       'manualGanzhiPanel', 'gzYear', 'gzMonth', 'gzDay', 'gzHour',
@@ -344,38 +353,113 @@
   }
 
   /* ------------------------------------------------------------------------
-     占卜類型與 Markdown 歸檔檔名即時預覽
+     占卜類型 AI 自動生成與 Markdown 歸檔檔名即時預覽
      ------------------------------------------------------------------------ */
   function getSelectedDivinationType() {
-    const sel = el.divinationTypeSelect.value;
-    if (sel === '__custom__') {
-      return (el.divinationTypeCustom.value || '').trim() || '自訂占卜';
-    }
-    return sel || '綜合運勢';
+    return AI.sanitizeLabel(state.aiTypeLabel || '綜合運勢');
   }
 
-  function inferDivinationTypeFromQuestion(q) {
-    if (!q || state.userPickedType) return;
-    const rules = [
-      { type: '事業工作', re: /(工作|轉職|錄取|升遷|職場|離職|求職|面試|公司|事業|主管|創業)/ },
-      { type: '感情婚姻', re: /(感情|愛情|婚姻|復合|對象|桃花|曖昧|交往|分手|伴侶|結婚)/ },
-      { type: '財運投資', re: /(財運|投資|股票|買賣|獲利|資金|貸款|賺錢|基金|理財|財務|營收)/ },
-      { type: '合作簽約', re: /(合作|簽約|合約|專案|談判|業務|訂單|合夥)/ },
-      { type: '考試學業', re: /(考試|考運|升學|學業|上榜|證照|論文|申請學校)/ },
-      { type: '健康醫療', re: /(健康|生病|疾病|就醫|手術|治療|康復|身體|醫院|病情)/ },
-      { type: '家宅風水', re: /(買房|租屋|搬家|家宅|風水|房地產|陽宅|裝潢)/ },
-      { type: '出行遷移', re: /(出國|旅遊|出差|移民|搬遷|遠行|交通)/ },
-      { type: '官司訴訟', re: /(官司|訴訟|法律|糾紛|判決|調解)/ },
-      { type: '失物尋人', re: /(失物|遺失|找東西|尋人|不見)/ }
-    ];
-    for (const rule of rules) {
-      if (rule.re.test(q)) {
-        el.divinationTypeSelect.value = rule.type;
-        el.divinationTypeCustom.classList.add('hidden');
-        updateFilenamePreview();
-        return;
-      }
+  function applyDivinationTypeUI({ label, source, sourceLabel, thinking = false }) {
+    if (label) {
+      state.aiTypeLabel = AI.sanitizeLabel(label);
     }
+    if (source) {
+      state.aiTypeSource = source;
+    }
+    el.aiTypeCard.classList.toggle('is-thinking', Boolean(thinking));
+    el.aiTypePill.classList.toggle('is-gemini', state.aiTypeSource === 'gemini');
+    el.aiTypeSpark.textContent = thinking ? '⏳' : state.aiTypeSource === 'gemini' ? '🤖' : '✨';
+    el.aiTypeValue.textContent = state.aiTypeLabel;
+    if (sourceLabel !== undefined) {
+      el.aiTypeSource.textContent = sourceLabel;
+    }
+    updateFilenamePreview();
+  }
+
+  async function runAutoClassify(question, { forceGemini = false } = {}) {
+    const q = String(question || '').trim();
+    const mySeq = ++state.aiReqSeq;
+
+    // 1. 先以本地語意 AI 即時給出零延遲結果
+    const localRes = AI.classifyLocal(q);
+    state.aiTypeQuestion = q;
+    applyDivinationTypeUI({
+      label: localRes.label,
+      source: localRes.source,
+      sourceLabel: localRes.sourceLabel,
+      thinking: Boolean(q && AI.hasGeminiKey())
+    });
+
+    // 2. 若已設定個人 Gemini API Key，背景以生成式 AI 精準命名
+    if (q && (AI.hasGeminiKey() || forceGemini)) {
+      if (!AI.hasGeminiKey()) return localRes.label;
+      el.aiTypeSource.textContent = 'Gemini AI 語意判讀中…';
+      const aiRes = await AI.classify(q, { timeoutMs: 3800 });
+      if (mySeq !== state.aiReqSeq) return state.aiTypeLabel;
+      state.aiTypeQuestion = q;
+      applyDivinationTypeUI({
+        label: aiRes.label,
+        source: aiRes.source,
+        sourceLabel: aiRes.fallbackFromGemini ? 'AI 語意自動判定（Gemini 回退）' : aiRes.sourceLabel,
+        thinking: false
+      });
+      return aiRes.label;
+    }
+
+    return localRes.label;
+  }
+
+  function scheduleAutoClassify(question) {
+    const q = String(question || '').trim();
+    clearTimeout(state.aiDebounceTimer);
+
+    // 即時更新本機語意 AI（零延遲）
+    const localRes = AI.classifyLocal(q);
+    state.aiTypeQuestion = q;
+    applyDivinationTypeUI({
+      label: localRes.label,
+      source: localRes.source,
+      sourceLabel: q && AI.hasGeminiKey() ? 'AI 語意初判（停頓後由 Gemini 精準命名）' : localRes.sourceLabel,
+      thinking: false
+    });
+
+    // 若已設定 Gemini API Key，於停頓 700ms 後自動呼叫 Gemini 生成最終標籤
+    if (q && AI.hasGeminiKey()) {
+      state.aiDebounceTimer = setTimeout(() => {
+        runAutoClassify(q);
+      }, 700);
+    }
+  }
+
+  /**
+   * 正式占卜歸檔前確保占卜類型已完成 AI 判定
+   */
+  async function resolveDivinationTypeForArchive(question) {
+    const q = String(question || '').trim();
+    if (state.aiTypeSource === 'manual' && state.aiTypeLabel) {
+      return getSelectedDivinationType();
+    }
+    if (!q) {
+      applyDivinationTypeUI({
+        label: '綜合運勢',
+        source: 'default',
+        sourceLabel: '尚未填寫問題（預設）',
+        thinking: false
+      });
+      return '綜合運勢';
+    }
+    // 若已由 Gemini 判定同一問題則直接複用；否則立即執行 AI 判定
+    if (state.aiTypeQuestion === q && (!AI.hasGeminiKey() || state.aiTypeSource === 'gemini')) {
+      return getSelectedDivinationType();
+    }
+    return runAutoClassify(q);
+  }
+
+  function initAiConfigUI() {
+    const cfg = AI.loadConfig();
+    el.inputGeminiKey.value = cfg.geminiApiKey || '';
+    el.selectGeminiModel.value = cfg.model || AI.DEFAULT_MODEL;
+    el.btnToggleAiConfig.textContent = AI.hasGeminiKey(cfg) ? '🤖 Gemini AI 已啟用' : '⚙️ AI 引擎';
   }
 
   function updateFilenamePreview() {
@@ -387,14 +471,14 @@
       const pad = (n) => String(n).padStart(2, '0');
       dateStr = `${tw.year}-${pad(tw.month)}-${pad(tw.day)}`;
     }
-    const safeType = getSelectedDivinationType().replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 20) || '綜合運勢';
+    const safeType = getSelectedDivinationType();
     el.filenamePreviewText.textContent = `${dateStr}_文王六爻_${safeType}.md`;
   }
 
   /* ------------------------------------------------------------------------
-     執行排盤並渲染結果（每次占卜後自動歸檔至 Google 雲端硬碟）
+     執行排盤並渲染結果（每次占卜後 AI 判定類型並自動歸檔至 Google 雲端硬碟）
      ------------------------------------------------------------------------ */
-  function executeDivination({
+  async function executeDivination({
     lineValues,
     methodLabel,
     tosses = null,
@@ -405,11 +489,13 @@
   }) {
     const settings = getCurrentSettings();
     const timeInfo = overrideTimeInfo || resolveTimeInfo(settings);
-    const divinationType = overrideDivinationType || getSelectedDivinationType();
+    const questionText = el.questionInput.value.trim();
+    const divinationType =
+      overrideDivinationType || (await resolveDivinationTypeForArchive(questionText));
 
     const inputContext = {
       lineValues: [...lineValues],
-      question: el.questionInput.value.trim(),
+      question: questionText,
       divinationType,
       gender: el.genderSelect.value,
       querent: el.querentInput.value.trim(),
@@ -1152,34 +1238,91 @@
       applyTheme(cur === 'paper' ? 'ink' : 'paper');
     });
 
-    // 問題範本點擊、即時範圍檢查與占卜類型智慧對應
+    // 問題範本點擊、即時範圍檢查與 AI 自動生成占卜類型
     el.questionInput.addEventListener('input', () => {
       updateScopeChecker();
-      inferDivinationTypeFromQuestion(el.questionInput.value.trim());
+      // 使用者編輯問題時，恢復由 AI 依最新問題自動判定類型
+      el.aiManualRow.classList.add('hidden');
+      scheduleAutoClassify(el.questionInput.value);
     });
     document.querySelectorAll('.quick-prompts .chip').forEach((btn) => {
       btn.addEventListener('click', () => {
         el.questionInput.value = btn.dataset.template;
-        if (btn.dataset.type) {
-          el.divinationTypeSelect.value = btn.dataset.type;
-          el.divinationTypeCustom.classList.add('hidden');
-          state.userPickedType = false;
-        }
+        el.aiManualRow.classList.add('hidden');
         updateScopeChecker();
-        updateFilenamePreview();
+        runAutoClassify(btn.dataset.template);
         el.questionInput.focus();
       });
     });
 
-    // 占卜類型選擇與自訂輸入
-    el.divinationTypeSelect.addEventListener('change', () => {
-      state.userPickedType = true;
-      const isCustom = el.divinationTypeSelect.value === '__custom__';
-      el.divinationTypeCustom.classList.toggle('hidden', !isCustom);
-      if (isCustom) el.divinationTypeCustom.focus();
-      updateFilenamePreview();
+    // AI 重新判定、手動微調與 Gemini API 引擎設定
+    el.btnReclassifyType.addEventListener('click', async () => {
+      el.aiManualRow.classList.add('hidden');
+      const q = el.questionInput.value.trim();
+      const label = await runAutoClassify(q, { forceGemini: true });
+      showToast(`AI 已依問題判定占卜類型：${label}`);
     });
-    el.divinationTypeCustom.addEventListener('input', updateFilenamePreview);
+
+    el.btnEditTypeManual.addEventListener('click', () => {
+      const opening = el.aiManualRow.classList.toggle('hidden') === false;
+      if (opening) {
+        el.aiTypeManualInput.value = state.aiTypeLabel;
+        el.aiTypeManualInput.focus();
+      }
+    });
+
+    el.btnApplyManualType.addEventListener('click', () => {
+      const val = AI.sanitizeLabel(el.aiTypeManualInput.value);
+      applyDivinationTypeUI({
+        label: val,
+        source: 'manual',
+        sourceLabel: '已手動微調',
+        thinking: false
+      });
+      el.aiManualRow.classList.add('hidden');
+      showToast(`已微調占卜類型為：${val}`);
+    });
+
+    el.btnResumeAiType.addEventListener('click', () => {
+      el.aiManualRow.classList.add('hidden');
+      runAutoClassify(el.questionInput.value);
+      showToast('已恢復由 AI 依問題自動生成占卜類型');
+    });
+
+    el.btnToggleAiConfig.addEventListener('click', () => {
+      el.aiConfigPanel.classList.toggle('hidden');
+      el.aiCfgStatus.textContent = '';
+    });
+
+    el.btnTestAiKey.addEventListener('click', async () => {
+      el.aiCfgStatus.className = 'ai-cfg-status';
+      el.aiCfgStatus.textContent = '⏳ 測試 Gemini 連線中…';
+      try {
+        const res = await AI.testGeminiConnection(el.inputGeminiKey.value, el.selectGeminiModel.value);
+        el.aiCfgStatus.textContent = `✅ 連線成功（${res.model}）`;
+      } catch (err) {
+        el.aiCfgStatus.className = 'ai-cfg-status is-err';
+        el.aiCfgStatus.textContent = `⚠️ ${err && err.message ? err.message : '連線失敗'}`;
+      }
+    });
+
+    el.btnSaveAiConfig.addEventListener('click', () => {
+      const saved = AI.saveConfig({
+        geminiApiKey: el.inputGeminiKey.value.trim(),
+        model: el.selectGeminiModel.value
+      });
+      initAiConfigUI();
+      el.aiConfigPanel.classList.add('hidden');
+      showToast(
+        AI.hasGeminiKey(saved)
+          ? `已啟用 Gemini AI（${saved.model}）自動生成占卜類型`
+          : '已清除金鑰，改用內建本機語意 AI 自動判定'
+      );
+      if (el.questionInput.value.trim()) {
+        runAutoClassify(el.questionInput.value);
+      }
+    });
+
     el.customDate.addEventListener('change', updateFilenamePreview);
 
     // 起卦時間模式切換（限定 data-time-mode，避免與雲端設定彈窗衝突）
@@ -1493,17 +1636,13 @@
       el.genderSelect.value = entry.gender || '未指定';
       el.querentInput.value = entry.querent || '';
       if (entry.divinationType) {
-        const hasOpt = Array.from(el.divinationTypeSelect.options).some(
-          (o) => o.value === entry.divinationType
-        );
-        if (hasOpt) {
-          el.divinationTypeSelect.value = entry.divinationType;
-          el.divinationTypeCustom.classList.add('hidden');
-        } else {
-          el.divinationTypeSelect.value = '__custom__';
-          el.divinationTypeCustom.value = entry.divinationType;
-          el.divinationTypeCustom.classList.remove('hidden');
-        }
+        applyDivinationTypeUI({
+          label: entry.divinationType,
+          source: 'local',
+          sourceLabel: '歷史紀錄載入',
+          thinking: false
+        });
+        state.aiTypeQuestion = entry.question || '';
       }
       if (entry.settings) {
         el.naJiaSelect.value = entry.settings.naJiaSystem || 'jingfang';
@@ -1560,9 +1699,10 @@
     cacheElements();
     initTheme();
     initSelectors();
+    initAiConfigUI();
     updateParamVerificationBanner();
     updateScopeChecker();
-    updateFilenamePreview();
+    runAutoClassify(el.questionInput.value);
     updateCloudNavIndicator();
     updateLiveGanzhi();
     updateStepPips();

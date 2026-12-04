@@ -29,6 +29,7 @@
 - `calendar.js`：高精度二十四節氣（Jean Meeus 太陽黃經）、四柱干支、旬空與神煞引擎
 - `iching-data.js`：八卦納甲、京房八宮六十四卦與易經卦辭／象曰資料庫
 - `divination-engine.js`：文王六爻核心演算引擎、DestinyNet 純文字與 Markdown 歸檔格式化器
+- `ai-classifier.js`：占卜類型 AI 自動生成引擎（內建 24 類加權語意分類器，並可選填個人 Gemini API Key 啟用生成式 AI 精準命名）
 - `cloud-sync.js`：Google 雲端硬碟自動歸檔上傳引擎（支援 Apps Script 接收端與 Drive API OAuth 2.0）
 - `google-apps-script.gs`：Google Apps Script 雲端接收端腳本原始碼
 - `app.js`：互動控制、銅錢動畫、盤面渲染、雲端設定與歷史紀錄管理
