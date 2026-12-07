@@ -71,6 +71,8 @@ textarea{resize:vertical}
 .output-head h3{margin:0}
 .output pre{white-space:pre-wrap;word-break:break-word;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;margin:10px 0 0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;line-height:1.6}
 .gemini-box{border-top:1px solid var(--border);margin-top:16px;padding-top:8px}
+.gemini-box summary{cursor:pointer;font-weight:700;padding:8px 0;color:var(--accent)}
+.gemini-box summary:hover{filter:brightness(1.2)}
 .history{list-style:none;padding:0}
 .history li{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--surface2)}
 .history small{color:var(--muted);display:block}
