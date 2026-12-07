@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>逆向提示詞工程 — Reverse Prompt Engineering</title>
-<meta name="description" content="上傳 AI 圖片或影片，拆解 9 個維度，重建可直接複製的英文提示詞、中文對照與各模型版本。純前端、本機處理，不需帳號或金鑰。">
+<meta name="description" content="上傳 AI 圖片或影片，直接逆向還原提示詞。純前端、本機處理，不需帳號。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -15,11 +15,10 @@
   <div class="wrap topbar-inner">
     <div>
       <h1>逆向提示詞工程</h1>
-      <p class="subtitle">Reverse Prompt Engineering · 上傳圖片或影片 → 拆解 9 維度 → 重建提示詞</p>
+      <p class="subtitle">Reverse Prompt Engineering · 上傳圖片或影片 → 直接逆向還原提示詞</p>
     </div>
     <div class="top-actions">
       <button id="themeToggle" type="button" class="btn ghost" aria-label="切換淺色 / 深色主題">☀️ / 🌙 主題</button>
-      <a class="btn ghost" href="#export">匯出 / 歷史</a>
     </div>
   </div>
 </header>
@@ -35,22 +34,20 @@
   </div>
 
   <nav class="steps" aria-label="流程">
-    <a href="#step0">第 0 步 · 上傳</a>
-    <a href="#step1">第 1 步 · 拆解</a>
-    <a href="#step2">第 2 步 · 生成提示詞</a>
-    <a href="#step3">第 3 步 · 驗證與匯出</a>
+    <a href="#step1">1 · 上傳圖片或影片</a>
+    <a href="#step2">2 · 直接逆向還原提示詞</a>
   </nav>
 
-  <!-- Step 0 -->
-  <section id="step0" class="card">
-    <h2>第 0 步 · 上傳參考圖片或影片</h2>
-    <p class="hint">支援拖放、點選上傳、Ctrl / Cmd + V 貼上。圖片：PNG / JPG / WebP；影片：MP4 / WebM（自動擷取開頭、中段、結尾 3 張關鍵影格）。檔案只在本機瀏覽器處理，不會上傳到任何伺服器。</p>
+  <!-- Step 1 -->
+  <section id="step1" class="card">
+    <h2>1 · 請上傳圖片或影片</h2>
+    <p class="hint">支援拖放、點選上傳、Ctrl / Cmd + V 貼上。圖片：PNG / JPG / WebP；影片：MP4 / WebM。檔案只在本機瀏覽器處理，不會上傳到任何伺服器（除非你下面主動用自己的 Gemini 金鑰做 AI 分析）。</p>
     <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="上傳圖片或影片">
       <p class="dz-big">📁 把圖片或影片拖到這裡，或點一下選擇檔案</p>
       <p class="dz-small">也可以在任何地方按 Ctrl / Cmd + V 貼上剪貼簿裡的圖片</p>
       <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" hidden>
       <button id="pickBtn" type="button" class="btn primary">選擇檔案</button>
-      <button id="loadSampleBtn" type="button" class="btn ghost">不用圖片，先用範例填表</button>
+      <button id="loadSampleBtn" type="button" class="btn ghost">沒有圖片？先用範例試一次</button>
     </div>
     <div id="previewArea" class="preview-area hidden">
       <div class="preview-box">
@@ -61,126 +58,62 @@
         <p><strong>檔案：</strong><span id="fileName">—</span></p>
         <p><strong>尺寸：</strong><span id="fileDims">—</span></p>
         <p><strong>大小：</strong><span id="fileSize">—</span></p>
-        <p><strong>建議比例：</strong><span id="fileRatio">—</span> <button id="applyRatioBtn" type="button" class="btn small">套用到參數</button></p>
-        <p><strong>類型：</strong><span id="fileType">—</span></p>
         <button id="clearFileBtn" type="button" class="btn ghost small">清除檔案</button>
       </div>
-    </div>
-    <div id="keyframesArea" class="hidden">
-      <h3>影片關鍵影格（開頭 / 中段 / 結尾）</h3>
-      <div id="keyframes" class="keyframes"></div>
-      <p class="hint">只有一張靜態圖卻要還原影片時，動態屬於推測，請在第 8 維度補充想要的秒數與動作。</p>
-    </div>
-    <div id="colourArea" class="hidden">
-      <h3>本機色彩分析（Canvas，不上傳）</h3>
-      <div id="swatches" class="swatches"></div>
-      <p id="colourSummary" class="hint">—</p>
-      <button id="applyColourBtn" type="button" class="btn small">把主色寫入第 4 維度</button>
-    </div>
-  </section>
-
-  <!-- Presets -->
-  <section class="card">
-    <h2>範例預設（點一下填滿第 1 步）</h2>
-    <div class="preset-row">
-      <button type="button" class="btn preset" data-preset="doorbell">🚪 門鈴魚眼街景</button>
-      <button type="button" class="btn preset" data-preset="portrait">🎬 電影感人像</button>
-      <button type="button" class="btn preset" data-preset="cyberpunk">🌃 賽博龐克街景</button>
-      <button type="button" class="btn ghost" id="clearFormBtn">清空表單</button>
-    </div>
-    <p class="hint">預設只是起點，請依實際畫面修改。沒有附圖、只有一句抽象形容時，請先提供參考圖或截圖。</p>
-  </section>
-
-  <!-- Step 1 -->
-  <section id="step1" class="card">
-    <h2>第 1 步 · 逆向拆解（9 個維度）</h2>
-    <p class="hint">每一維度都要標狀態：<strong>觀察到</strong>（畫面裡確實看得到）／<strong>推測</strong>（暗示但無法證實）／<strong>無法確認</strong>（資訊不足，不要猜）。點關鍵詞晶片可插入英文提示詞欄位。推測項不會自動寫進主提示詞當成事實。</p>
-    <div id="dims"></div>
-    <div class="grid2">
-      <label class="field">核心效果（這張作品吸引人的原因是什麼）
-        <textarea id="coreEffect" rows="3" placeholder="例如：門鈴攝影機視角 + 魚眼圓框，嚴肅場合配日常外送的反差很好笑"></textarea>
-      </label>
-      <label class="field">最關鍵 3 個還原要素
-        <textarea id="top3" rows="3" placeholder="例如：魚眼圓形黑框、 低角度門鈴視角、 晴天強光寫實快照感（用逗號或換行分隔）"></textarea>
-      </label>
-    </div>
-    <fieldset class="neg-box">
-      <legend>負向提示詞勾選 — 只勾「畫面裡明確沒有」的項目</legend>
-      <div id="negChecks" class="checks"></div>
-      <p class="hint">不要把沒看見的東西一律列為負向，勾太多反而會限制生成。</p>
-    </fieldset>
-    <div class="grid3">
-      <label class="field">畫面比例
-        <select id="ratioSelect">
-          <option value="1:1">1:1</option><option value="4:3">4:3</option><option value="3:4">3:4</option>
-          <option value="3:2">3:2</option><option value="2:3">2:3</option><option value="16:9" selected>16:9</option>
-          <option value="9:16">9:16</option><option value="4:5">4:5</option>
-        </select>
-      </label>
-      <label class="field">風格強度
-        <select id="styleStrength"><option>低</option><option selected>中</option><option>高</option></select>
-      </label>
-      <label class="field">寫實度
-        <select id="realism"><option selected>寫實</option><option>半寫實</option><option>插畫</option></select>
-      </label>
-      <label class="field">影片長度（影片才填，不確定就留空）
-        <input id="videoDuration" type="text" placeholder="例如：5s">
-      </label>
     </div>
   </section>
 
   <!-- Step 2 -->
   <section id="step2" class="card">
-    <h2>第 2 步 · 生成提示詞</h2>
-    <p class="hint">提示詞主體一律英文（圖像 / 影片模型對英文理解最穩定），每段附繁體中文對照。點「生成提示詞」一次產出 A–F。</p>
+    <h2>2 · 直接逆向還原提示詞</h2>
+    <p class="hint">按下面按鈕直接出結果，頁面不會顯示偵測的面向與分析過程。最準的方式是用你自己的 Gemini 金鑰做 AI 看圖分析；沒有金鑰時，請在下面用一句話描述畫面，程式會用本機測到的比例與色調補齊提示詞。</p>
+
+    <label class="field">用一句話描述畫面（沒有金鑰時必填；有金鑰時可留空，AI 會直接看圖）
+      <textarea id="subjectDesc" rows="2" placeholder="例如：兩個穿西裝的人站在門口，左邊拿披薩、右邊拿根汁啤酒，門鈴魚眼視角"></textarea>
+    </label>
+
     <div class="btn-row">
-      <button id="generateBtn" type="button" class="btn primary big">✨ 生成提示詞</button>
+      <button id="generateBtn" type="button" class="btn primary big">✨ 直接逆向還原提示詞</button>
       <button id="copyAllBtn" type="button" class="btn">📋 複製全部</button>
     </div>
-    <div id="outputs"></div>
-    <p id="noOutputHint" class="hint">尚未生成。請先在第 1 步填寫至少「主體與內容」的英文欄位，或點一個範例預設。</p>
-  </section>
+    <p id="statusLine" class="hint" role="status">尚未生成。請先上傳圖片或影片，或按「沒有圖片？先用範例試一次」。</p>
 
-  <!-- Optional AI -->
-  <section class="card">
-    <h2>選用：外部 AI 反推 / Gemini API（完全可選，不用也能完整使用）</h2>
-    <p class="hint">核心流程不需要金鑰、不需要帳號。下面兩個功能只是輔助：先用外部 AI 幫你看圖，再把結果貼回來；或直接用你自己的 Gemini 金鑰在本機呼叫。</p>
-    <div class="btn-row">
-      <button id="copyExternalBtn" type="button" class="btn">📋 複製外部 AI 反推指令</button>
-      <button id="parseImportBtn" type="button" class="btn primary">⬇️ 匯入外部 AI 結果（解析下方文字）</button>
-    </div>
-    <label class="field">匯入外部 AI 結果（貼上 ChatGPT / Gemini / Claude 的分析文字，或 JSON）
-      <textarea id="importText" rows="6" placeholder="貼上外部 AI 的分析結果，程式會依「主體、構圖、風格、色彩、質感、氛圍、文字、動態、技術」等關鍵詞填入第 1 步的 9 個欄位"></textarea>
-    </label>
-    <div class="gemini-box">
-      <label class="field">Gemini API 金鑰（選填，只存在本機 localStorage，清除前不會離開瀏覽器；呼叫時只傳給 Google API）
+    <div id="outputs"></div>
+
+    <details class="gemini-box">
+      <summary>進階：用自己的 Gemini 金鑰做 AI 看圖分析（選填）</summary>
+      <p class="hint">去 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> 免費建立金鑰，貼在下面，存在本機 localStorage，可隨時清除。只有你按下「直接逆向還原提示詞」且有金鑰時，才會把圖片縮圖傳給 Google API 做分析；沒有金鑰時，上面一句話描述 + 本機比例與色調已可生成。</p>
+      <label class="field">Gemini API 金鑰（選填）
         <input id="geminiKey" type="password" placeholder="貼上你的 Gemini API 金鑰（可留空）" autocomplete="off">
       </label>
       <div class="btn-row">
         <button id="saveKeyBtn" type="button" class="btn small">儲存金鑰到本機</button>
         <button id="clearKeyBtn" type="button" class="btn ghost small">清除金鑰</button>
-        <button id="callGeminiBtn" type="button" class="btn primary small">🤖 用 Gemini 幫我補英文提示詞（需金鑰 + 已上傳圖片）</button>
       </div>
-      <p id="geminiStatus" class="hint">未設定金鑰。沒有金鑰時，上面手動表單 + 本機色彩分析已可完整使用。</p>
-    </div>
-  </section>
+      <p class="hint">沒有金鑰也可以這樣做：按「複製外部 AI 反推指令」，貼到 ChatGPT / Gemini / Claude 分析圖片，再把結果貼回下面，按「用貼回的結果生成」。</p>
+      <div class="btn-row">
+        <button id="copyExternalBtn" type="button" class="btn">📋 複製外部 AI 反推指令</button>
+      </div>
+      <label class="field">貼回外部 AI 的分析結果（選填）
+        <textarea id="importText" rows="5" placeholder="貼上 ChatGPT / Gemini / Claude 的分析文字，或 JSON，程式會在內部解析，不會在頁面顯示拆解過程"></textarea>
+      </label>
+      <div class="btn-row">
+        <button id="parseImportBtn" type="button" class="btn primary">⬇️ 用貼回的結果生成</button>
+      </div>
+    </details>
 
-  <!-- Step 3 / Export -->
-  <section id="step3" class="card">
-    <h2 id="export">第 3 步 · 驗證與匯出</h2>
-    <p class="hint">驗證建議：用 A 提示詞生成一張測試圖，逐項比對 3–5 個最接近處與 3–5 個差異處，每個差異對應一句修改建議；迭代以 2 輪為限，超過 2 輪仍有落差就換模型或改用圖生圖 / 局部重繪。本站不生成影片，影片只給提示詞與分鏡。</p>
     <div class="btn-row">
       <button id="downloadMdBtn" type="button" class="btn primary">⬇️ 下載 Markdown 筆記 (.md)</button>
       <button id="saveHistoryBtn" type="button" class="btn">💾 存入本機歷史</button>
     </div>
     <h3>本機歷史（localStorage，只存在你的瀏覽器）</h3>
     <ul id="historyList" class="history"></ul>
-    <p class="hint">歷史不會上傳。換瀏覽器或清除網站資料後會消失，請用「下載 Markdown」另外備份。</p>
+    <p class="hint">歷史不會上傳。換瀏覽器或清除網站資料後會消失，請用「下載 Markdown」另外備份。驗證建議：用 A 提示詞生成一張測試圖，比對 3–5 個接近處與差異處，迭代最多 2 輪；超過 2 輪仍有落差就換模型或改用圖生圖 / 局部重繪。本站不生成影片，影片只給提示詞與分鏡。</p>
   </section>
 
   <footer class="footer">
-    <p>逆向提示詞工程 · 純前端開源工具 · 圖片 / 影片不上傳，分析在本機完成 · 來源：數位時代 2026-12-07〈逆向提示詞是什麼？〉的三步驟方法，改為專攻 AI 圖片與影片的還原流程。</p>
-    <p>硬性規則：絕不聲稱重建的就是原始提示詞；絕不捏造模型 / 版本 / seed / 步數；區分觀察與推測；有文字的圖要逐字核對後再寫進提示詞。</p>
+    <p>逆向提示詞工程 · 純前端開源工具 · 圖片 / 影片預設不上傳，分析在本機完成（只有主動用自己的 Gemini 金鑰時才會傳給 Google API）· 來源：數位時代 2026-12-07〈逆向提示詞是什麼？〉的三步驟方法，改為專攻 AI 圖片與影片的還原流程。</p>
+    <p>硬性規則：絕不聲稱重建的就是原始提示詞；絕不捏造模型 / 版本 / seed / 步數；有文字的圖要逐字核對後再寫進提示詞。</p>
   </footer>
 </main>
 <div id="toast" class="toast hidden" role="status"></div>
