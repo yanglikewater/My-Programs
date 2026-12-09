@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 輔助中醫臟腑辨證系統</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+.chip input { display:none;}
+.chip span { display:inline-block; padding:.3rem.8rem; border:1px solid #d6c9b8; border-radius:9999px; cursor:pointer; background:#fff; font-size:.9rem; transition:all.15s;}
+.chip input:checked + span { background:#7c2d12; color:#fff; border-color:#7c2d12;}
+.chip span:hover { border-color:#7c2d12;}
+</style>
+</head>
+<body class="bg-[#faf6ef] text-stone-800 min-h-screen">
+<div class="max-w-4xl mx-auto px-4 py-8">
+<header class="text-center mb-6">
+<h1 class="text-3xl font-bold text-[#7c2d12] tracking-wide">AI 輔助中醫臟腑辨證系統</h1>
+<p class="text-stone-500 mt-1 text-sm">四診合參 · 十問歌 · 臟腑辨證（NVIDIA NIM 驅動）</p>
+</header>
+
+<div class="bg-red-50 border-2 border-red-500 text-red-700 font-bold text-center rounded-lg px-4 py-3 mb-6">
+本系統為中醫學習與輔助決策工具，分析結果僅供參考，不可替代執業中醫師之面診與處方。
+</div>
+
+<form id="form" class="bg-white rounded-xl shadow p-6 space-y-6">
+<div class="grid md:grid-cols-3 gap-4">
+<div class="md:col-span-1">
+<label class="font-semibold block mb-1">年齡／性別</label>
+<input id="age_sex" class="w-full border rounded-lg px-3 py-2" placeholder="例：45 歲，女">
+</div>
+<div class="md:col-span-2">
+<label class="font-semibold block mb-1">模型</label>
+<select id="model" class="w-full border rounded-lg px-3 py-2">
+<option value="nvidia/nemotron-3.5-lightning-30b-a3b">Nemotron 3.5 Lightning 30B（快速，推薦）</option>
+<option value="nvidia/nemotron-3-ultra-550b-a55b">Nemotron 3 Ultra 550B（較強，免費額度常排隊）</option>
+</select>
+</div>
+</div>
+
+<div>
+<label class="font-semibold block mb-1">主訴</label>
+<textarea id="chief_complaint" rows="2" class="w-full border rounded-lg px-3 py-2" placeholder="例：失眠多夢三個月，凌晨 3 點易醒，伴心煩、腰痠"></textarea>
+</div>
+<div>
+<label class="font-semibold block mb-1">現病史</label>
+<textarea id="history" rows="3" class="w-full border rounded-lg px-3 py-2" placeholder="發病經過、誘因、病程、既往治療與反應、相關檢查……"></textarea>
+</div>
+
+<div id="groups" class="space-y-5"></div>
+
+<div>
+<label class="font-semibold block mb-1">補充說明</label>
+<textarea id="extra_notes" rows="2" class="w-full border rounded-lg px-3 py-2" placeholder="其他想補充的四診資訊（望聞問切細節、婦科經帶、情志、既往史……）"></textarea>
+</div>
+
+<button id="submit" type="submit" class="w-full bg-[#7c2d12] hover:bg-[#9a3412] text-white font-bold py-3 rounded-lg text-lg disabled:opacity-50">
+開始辨證分析
+</button>
+<p class="text-xs text-stone-400 text-center">免費 endpoint 尖峰可能排隊 1–4 分鐘，請耐心等候。請勿輸入可識別個人身分的病患資料。</p>
+</form>
+
+<section id="result" class="hidden mt-8 bg-white rounded-xl shadow p-6">
+<div class="bg-red-50 border-2 border-red-500 text-red-700 font-bold text-center rounded-lg px-4 py-3 mb-5">
+本系統為中醫學習與輔助決策工具，分析結果僅供參考，不可替代執業中醫師之面診與處方。
+</div>
+<div id="result-body" class="leading-relaxed space-y-2"></div>
+<p id="result-meta" class="text-xs text-stone-400 mt-6"></p>
+</section>
+</div>
+
+<script>
+const GROUPS = [
+["寒熱", ["惡寒","發熱","寒熱往來","五心煩熱","潮熱","畏寒肢冷","手足心熱"]],
+["汗出", ["自汗","盜汗","無汗","大汗","頭汗","手足汗"]],
+["頭身胸腹", ["頭痛","頭暈","耳鳴","胸悶","心悸","脅痛","脘腹脹滿","腹痛","腰痠","肢體麻木","神疲乏力","氣短"]],
+["飲食口味", ["口苦","口淡","口乾","口渴欲飲","納呆","食後腹脹","噯氣","反酸","喜熱飲","喜冷飲"]],
+["二便", ["便溏","秘結","大便黏滯","完穀不化","夜尿多","小便短赤","小便清長","尿頻"]],
+["睡眠情志", ["失眠","多夢","易醒","嗜睡","心煩","易怒","抑鬱","健忘","焦慮"]],
+["舌象", ["舌質淡","舌質紅","舌質紫暗","舌邊齒痕","舌苔薄白","舌苔黃膩","舌苔白膩","少苔","無苔","舌下絡脈瘀紫"]],
+["脈象", ["浮","沉","遲","數","弦","滑","細","弱","濡","澀","洪","結代"]],
+];
+const groupsEl = document.getElementById("groups");
+for (const [name, items] of GROUPS) {
+const div = document.createElement("div");
+div.innerHTML = `<p class="font-semibold mb-2">${name}</p><div class="flex flex-wrap gap-2">` +
+items.map(i => `<label class="chip"><input type="checkbox" data-group="${name}" value="${i}"><span>${i}</span></label>`).join("") +
+`</div>`;
+groupsEl.appendChild(div);
+}
+
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function render(text){
+return esc(text).split("\n").map(line=>{
+line = line.replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>");
+if (/^$/.test(line.trim()))
+return `<h3 class="text-lg font-bold text-[#7c2d12] mt-5 mb-1 border-b border-[#e7dcc8] pb-1">${line.trim()}</h3>`;
+if (/^#{1,3}\s/.test(line)) return `<h3 class="font-bold mt-4">${line.replace(/^#{1,3}\s/,"")}</h3>`;
+if (line.trim()==="") return "";
+return `<p>${line}</p>`;
+}).join("");
+}
+
+document.getElementById("form").addEventListener("submit", async (e)=>{
+e.preventDefault();
+const btn = document.getElementById("submit");
+const symptoms = {}; let tongue=[], pulse=[];
+document.querySelectorAll("input[type=checkbox]:checked").forEach(cb=>{
+const g = cb.dataset.group;
+if (g==="舌象") tongue.push(cb.value);
+else if (g==="脈象") pulse.push(cb.value);
+else (symptoms[g]??= []).push(cb.value);
+});
+const payload = {
+age_sex: document.getElementById("age_sex").value,
+chief_complaint: document.getElementById("chief_complaint").value,
+history: document.getElementById("history").value,
+extra_notes: document.getElementById("extra_notes").value,
+symptoms, tongue, pulse,
+model: document.getElementById("model").value,
+};
+btn.disabled = true; btn.textContent = "辨證分析中……（免費模型可能需等候數分鐘）";
+const result = document.getElementById("result");
+try {
+const resp = await fetch("/api/analyze", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)});
+const data = await resp.json();
+if (!resp.ok) throw new Error(data.detail || ("HTTP "+resp.status));
+document.getElementById("result-body").innerHTML = render(data.analysis);
+document.getElementById("result-meta").textContent =
+"模型：" + data.model + (data.usage? `｜tokens：${data.usage.total_tokens}`: "");
+result.classList.remove("hidden");
+result.scrollIntoView({behavior:"smooth"});
+} catch (err) {
+alert("分析失敗：" + err.message);
+} finally {
+btn.disabled = false; btn.textContent = "開始辨證分析";
+}
+});
+</script>
+</body>
+</html>
