@@ -17,3 +17,5 @@
 
 - **[逆向提示詞工程](./%E9%80%86%E5%90%91%E6%8F%90%E7%A4%BA%E8%A9%9E%E5%B7%A5%E7%A8%8B/)** — 公開版 AI 圖片／影片逆向提示詞工作室，依九大維度拆解畫面並重建通用英文主提示詞、中文對照、負向提示詞與 Midjourney、Stable Diffusion／Flux、通用圖像、影片模型版本，無需密碼、無需 API Key 即可完整使用
   - 線上網址：[開啟逆向提示詞工程](https://yanglikewater.github.io/My-Programs/%E9%80%86%E5%90%91%E6%8F%90%E7%A4%BA%E8%A9%9E%E5%B7%A5%E7%A8%8B/)
+
+- **[AI 輔助中醫臟腑辨證系統](./tcm-zangfu-ai/)** — FastAPI + NVIDIA NIM 驅動的四診合參臟腑辨證學習與輔助決策工具（十問歌勾選、舌脈互參、五段結構化輸出）；後端需部署至 Render 等 Python 平台並設定 `NVIDIA_API_KEY` 環境變數後供線上測試，GitHub Pages 無法執行後端
