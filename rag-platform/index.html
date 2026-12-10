@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>中醫知識庫 RAG（內部試用）</title>
+<style>
+  body{font-family:"Noto Sans TC",system-ui,sans-serif;background:#f6f3ec;color:#2b2620;margin:0}
+  .wrap{max-width:860px;margin:0 auto;padding:24px 16px 64px}
+  h1{font-size:24px;margin:8px 0 4px}
+  .sub{color:#7a6f5f;font-size:14px;margin-bottom:16px}
+  .warn{background:#fdf0ec;border:1px solid #e8b4a0;color:#8c3b22;border-radius:8px;padding:10px 14px;font-size:14px;margin-bottom:16px}
+  .card{background:#fff;border:1px solid #e3dccf;border-radius:12px;padding:18px;margin-bottom:16px}
+  textarea{width:100%;box-sizing:border-box;min-height:84px;border:1px solid #cfc6b4;border-radius:8px;padding:10px;font-size:16px}
+  input[type=password]{width:100%;box-sizing:border-box;border:1px solid #cfc6b4;border-radius:8px;padding:10px;font-size:16px}
+  button{background:#7a4a21;color:#fff;border:0;border-radius:8px;padding:10px 22px;font-size:16px;cursor:pointer;margin-top:10px}
+  button:disabled{opacity:.5;cursor:wait}
+  .answer{white-space:pre-wrap;line-height:1.75}
+  .src{border-top:1px dashed #ddd2bd;padding:10px 0;font-size:14px}
+  .src b{color:#7a4a21}
+  .src pre{white-space:pre-wrap;background:#faf7f0;border-radius:8px;padding:10px;font-size:13px;line-height:1.6}
+  .score{color:#999;font-size:12px}
+  .hidden{display:none}
+  .examples button{background:#efe7d8;color:#5b4a33;padding:6px 12px;font-size:14px;margin:4px 4px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>中醫知識庫 RAG</h1>
+  <div class="sub">內部試用版・資料來源：中醫婦科／男科／兒科／精神科／癌症腫瘤科辨證知識庫</div>
+  <div class="warn">本平台為內部知識查詢輔助，回答僅供專業人員參考，不取代中醫師臨床診斷與處方判斷。</div>
+
+  <div class="card" id="loginCard">
+    <div>請輸入通關密碼</div>
+    <input type="password" id="code" placeholder="通關密碼">
+    <button id="loginBtn">進入</button>
+    <div id="loginMsg" style="color:#b03a2e;margin-top:8px"></div>
+  </div>
+
+  <div class="card hidden" id="askCard">
+    <textarea id="q" placeholder="輸入問題，例如：經前乳房脹痛、情緒煩躁，常見哪些證型與方劑？"></textarea>
+    <div class="examples">
+      <button data-q="經前乳房脹痛、情緒煩躁，常見哪些證型與方劑？">婦科範例</button>
+      <button data-q="小兒夜啼、睡不安穩，可能是什麼證型？如何論治？">兒科範例</button>
+      <button data-q="失眠多夢、心煩健忘，知識庫裡有哪些相關證型？">精神科範例</button>
+    </div>
+    <button id="askBtn">查詢知識庫</button>
+    <div id="status" style="color:#7a6f5f;margin-top:8px"></div>
+  </div>
+
+  <div class="card hidden" id="resultCard">
+    <h3 style="margin-top:0">回答</h3>
+    <div class="answer" id="answer"></div>
+    <h3>引用段落</h3>
+    <div id="sources"></div>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+async function checkAuth(){
+  const r=await fetch('/api/me'); const d=await r.json();
+  $('loginCard').classList.toggle('hidden',d.authed);
+  $('askCard').classList.toggle('hidden',!d.authed);
+}
+$('loginBtn').onclick=async()=>{
+  const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({code:$('code').value})});
+  if(r.ok){checkAuth();}else{const d=await r.json();$('loginMsg').textContent=d.detail||'密碼不正確';}
+};
+document.querySelectorAll('.examples button').forEach(b=>b.onclick=()=>{$('q').value=b.dataset.q;});
+$('askBtn').onclick=async()=>{
+  const q=$('q').value.trim(); if(!q)return;
+  $('askBtn').disabled=true; $('status').textContent='查詢中…（免費模型尖峰時可能需要一分鐘）';
+  try{
+    const r=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({question:q})});
+    const d=await r.json();
+    if(!r.ok)throw new Error(d.detail||('錯誤 '+r.status));
+    $('answer').textContent=d.answer;
+    $('sources').innerHTML=d.sources.map((s,i)=>
+      `<div class="src"><b>[${i+1}] ${s.category}｜${s.title}</b> <span class="score">相似度 ${s.score}・${s.source}</span><pre>${s.text.replace(/</g,'&lt;')}</pre></div>`).join('');
+    $('resultCard').classList.remove('hidden');
+    $('status').textContent='';
+  }catch(e){$('status').textContent='查詢失敗：'+e.message;}
+  $('askBtn').disabled=false;
+};
+checkAuth();
+</script>
+</body>
+</html>
